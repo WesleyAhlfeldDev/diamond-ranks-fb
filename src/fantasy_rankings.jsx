@@ -295,7 +295,7 @@ function WeightSlider({ label, value, onChange, isDefault, min=0, max=1, step=0.
   );
 }
 
-const TABS = ['Overall', 'C', '1B', '2B', '3B', 'SS', 'OF', 'UTIL', 'SP', 'RP', 'My Team'];
+const TABS = ['Overall', 'C', '1B', '2B', '3B', 'SS', 'OF', 'UTIL', 'SP', 'RP', 'My Team', 'Sleepers'];
 
 /**
  * SortTH — a clickable sortable table header cell.
@@ -495,6 +495,28 @@ export default function DiamondRanks() {
     try { localStorage.setItem('diamondRanks_drafted', JSON.stringify(drafted)); }
     catch {}
   }, [drafted]);
+
+  // sleepers — set of player draftKeys the user has bookmarked as sleepers.
+  // Persists to localStorage. Key format: "Name|type" (e.g. "Luis Arraez|hitter")
+  const [sleepers, setSleepers] = useState(() => {
+    try {
+      const saved = localStorage.getItem('diamondRanks_sleepers');
+      return saved ? new Set(JSON.parse(saved)) : new Set();
+    } catch { return new Set(); }
+  });
+
+  useEffect(() => {
+    try { localStorage.setItem('diamondRanks_sleepers', JSON.stringify([...sleepers])); }
+    catch {}
+  }, [sleepers]);
+
+  const toggleSleeper = (draftKey) => {
+    setSleepers(prev => {
+      const next = new Set(prev);
+      next.has(draftKey) ? next.delete(draftKey) : next.add(draftKey);
+      return next;
+    });
+  };
   const [popup, setPopup]   = useState(null);
   const [sortCol, setSortCol] = useState(null);
   const [sortDir, setSortDir] = useState('desc');
@@ -529,7 +551,8 @@ export default function DiamondRanks() {
     if      (tab === 'Overall')  pool = allBlended.map(p => ({ ...p, _display: p._overall }));
     else if (tab === 'SP')       pool = allBlended.filter(p => p._role === 'SP').map(p => ({ ...p, _display: p._overall }));
     else if (tab === 'RP')       pool = allBlended.filter(p => p._role === 'RP').map(p => ({ ...p, _display: p._overall }));
-    else if (tab === 'My Team')  pool = allBlended.filter(p => drafted[p.Name + '|' + p._type] === 'mine').map(p => ({ ...p, _display: p._overall }));
+    else if (tab === 'My Team')   pool = allBlended.filter(p => drafted[p.Name + '|' + p._type] === 'mine').map(p => ({ ...p, _display: p._overall }));
+    else if (tab === 'Sleepers')  pool = allBlended.filter(p => sleepers.has(p.Name + '|' + p._type)).map(p => ({ ...p, _display: p._overall }));
     else pool = allBlended.filter(p => p._type === 'hitter' && hasPos(p, tab)).map(p => ({ ...p, _display: p._overall }));
     pool = pool.map(p => ({ ...p, _projPts: calcProjPts(p) }));
     const q = search.toLowerCase().trim();
@@ -547,7 +570,7 @@ export default function DiamondRanks() {
       return sortDir === 'desc' ? bv - av : av - bv;
     });
     return sorted.map((p, i) => ({ ...p, _posRank: i + 1 }));
-  }, [tab, allBlended, hitters, pitchers, search, teamFilter, league, drafted, sortCol, sortDir]);
+  }, [tab, allBlended, hitters, pitchers, search, teamFilter, league, drafted, sleepers, sortCol, sortDir]);
 
   // handleSort — toggles sort direction if clicking the active column,
   // or switches to a new column with a smart default direction.
@@ -577,6 +600,8 @@ export default function DiamondRanks() {
   // setDraftOwner — assigns 'mine' or 'theirs' to the player in the drafted map.
   const setDraftOwner = (draftKey, owner) => {
     setDrafted(prev => ({ ...prev, [draftKey]: owner }));
+    // Remove from sleepers when drafted — they're no longer an available target
+    setSleepers(prev => { const next = new Set(prev); next.delete(draftKey); return next; });
     setPopup(null);
   };
 
@@ -792,13 +817,19 @@ export default function DiamondRanks() {
       {/* Tabs */}
       <div style={{background:'#04080f',borderBottom:'1px solid #0d1e32',display:'flex',padding:'0 16px',overflowX:'auto',alignItems:'stretch'}}>
         {TABS.map(t => {
-          const isTeamTab = t === 'My Team';
+          const isTeamTab    = t === 'My Team';
+          const isSleeperTab = t === 'Sleepers';
           return (
             <button key={t}
               className={`tab ${tab===t?'on':''}`}
               onClick={()=>{ setTab(t); setSortCol(null); setSortDir('desc'); }}
-              style={isTeamTab ? {marginLeft:'auto',color:tab===t?'#00e87a':'#2a6a4a',borderBottomColor:tab===t?'#00e87a':'transparent'} : {}}>
-              {isTeamTab ? `⭐ My Team${myCount>0?' ('+myCount+')':''}` : t}
+              style={
+                isTeamTab    ? {marginLeft:'auto',color:tab===t?'#00e87a':'#2a6a4a',borderBottomColor:tab===t?'#00e87a':'transparent'} :
+                isSleeperTab ? {color:tab===t?'#ffd060':'#6a5a20',borderBottomColor:tab===t?'#ffd060':'transparent'} :
+                {}}>
+              {isTeamTab    ? `⭐ My Team${myCount>0?' ('+myCount+')':''}` :
+               isSleeperTab ? `⚡ Sleepers${sleepers.size>0?' ('+sleepers.size+')':''}` :
+               t}
             </button>
           );
         })}
@@ -1024,19 +1055,31 @@ export default function DiamondRanks() {
               const isMine      = draftStatus === 'mine';
               const isOther     = draftStatus === 'other';
               const ovrRank     = overallRankMap[p.Name + '|' + p._type] || '—';
+              const isSleeper   = sleepers.has(draftKey);
               const bg = isDrafted
                 ? (isMine ? '#071a0f' : '#1a0c0c')
-                : (i % 2 === 0 ? '#060c1a' : '#07101e');
+                : isSleeper
+                  ? '#141008'
+                  : (i % 2 === 0 ? '#060c1a' : '#07101e');
               return (
                 <tr key={`${p.Name}-${i}`} className="r"
                     onMouseEnter={()=>setHov(i)} onMouseLeave={()=>setHov(null)}
                     style={{background:hovered===i?'#0c1e3a':bg,borderBottom:'1px solid #0a1428',transition:'background .1s',
                       opacity: isOther ? 0.45 : 1}}>
-                  {/* Checkbox */}
-                  <td style={{...TD({align:'center'}), width:36}}>
+                  {/* Sleeper bookmark + Draft checkbox */}
+                  <td style={{...TD({align:'center'}), width:60, whiteSpace:'nowrap'}}>
+                    <button
+                      onClick={() => toggleSleeper(draftKey)}
+                      title={sleepers.has(draftKey) ? 'Remove sleeper' : 'Mark as sleeper'}
+                      style={{cursor:'pointer',background:'none',border:'none',padding:'0 4px 0 0',
+                        fontSize:18,lineHeight:1,
+                        filter: sleepers.has(draftKey) ? 'none' : 'grayscale(1)',
+                        transition:'all .15s',verticalAlign:'middle'}}>
+                      ⚡
+                    </button>
                     <input type="checkbox" checked={isDrafted}
                       onChange={(e) => handleCheckbox(draftKey, e)}
-                      style={{cursor:'pointer',width:14,height:14,accentColor: isMine ? '#00e87a' : isOther ? '#f87272' : '#5aadff'}} />
+                      style={{cursor:'pointer',width:14,height:14,accentColor: isMine ? '#00e87a' : isOther ? '#f87272' : '#5aadff',verticalAlign:'middle'}} />
                   </td>
                   {/* OVR rank */}
                   <td style={TD({align:'center'})}>
@@ -1151,6 +1194,16 @@ export default function DiamondRanks() {
             onMouseOver={e => e.currentTarget.style.background = '#2a1010'}
             onMouseOut={e  => e.currentTarget.style.background = '#1a0808'}>
             CLEAR DRAFT
+          </button>
+        )}
+        {sleepers.size > 0 && (
+          <button onClick={() => { if (window.confirm(`Clear all ${sleepers.size} sleepers?`)) setSleepers(new Set()); }}
+            style={{cursor:'pointer',fontFamily:"'Barlow Condensed',sans-serif",fontSize:12,fontWeight:700,
+              letterSpacing:'.08em',padding:'6px 14px',borderRadius:4,border:'1px solid #6a5a20',
+              background:'#1a1408',color:'#ffd060',transition:'all .15s'}}
+            onMouseOver={e => e.currentTarget.style.background = '#2a2010'}
+            onMouseOut={e  => e.currentTarget.style.background = '#1a1408'}>
+            CLEAR SLEEPERS
           </button>
         )}
         <div style={{marginLeft:'auto',display:'flex',gap:12}}>
