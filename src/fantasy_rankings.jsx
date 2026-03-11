@@ -295,7 +295,7 @@ function WeightSlider({ label, value, onChange, isDefault, min=0, max=1, step=0.
   );
 }
 
-const TABS = ['Overall', 'C', '1B', '2B', '3B', 'SS', 'OF', 'UTIL', 'SP', 'RP', 'My Team', 'Sleepers'];
+const TABS = ['Overall', 'C', '1B', '2B', '3B', 'SS', 'OF', 'UTIL', 'SP', 'RP', 'Hitters', 'Pitchers', 'My Team', 'Sleepers'];
 
 /**
  * SortTH — a clickable sortable table header cell.
@@ -552,6 +552,8 @@ export default function DiamondRanks() {
     else if (tab === 'SP')       pool = allBlended.filter(p => p._role === 'SP').map(p => ({ ...p, _display: p._overall }));
     else if (tab === 'RP')       pool = allBlended.filter(p => p._role === 'RP').map(p => ({ ...p, _display: p._overall }));
     else if (tab === 'My Team')   pool = allBlended.filter(p => drafted[p.Name + '|' + p._type] === 'mine').map(p => ({ ...p, _display: p._overall }));
+    else if (tab === 'Hitters')   pool = allBlended.filter(p => p._type === 'hitter').map(p => ({ ...p, _display: p._overall }));
+    else if (tab === 'Pitchers')  pool = allBlended.filter(p => p._type === 'pitcher').map(p => ({ ...p, _display: p._overall }));
     else if (tab === 'Sleepers')  pool = allBlended.filter(p => sleepers.has(p.Name + '|' + p._type)).map(p => ({ ...p, _display: p._overall }));
     else pool = allBlended.filter(p => p._type === 'hitter' && hasPos(p, tab)).map(p => ({ ...p, _display: p._overall }));
     pool = pool.map(p => ({ ...p, _projPts: calcProjPts(p) }));
@@ -605,7 +607,7 @@ export default function DiamondRanks() {
     setPopup(null);
   };
 
-  const isPitch  = tab === 'SP' || tab === 'RP';
+  const isPitch  = tab === 'SP' || tab === 'RP' || tab === 'Pitchers';
   const isMyTeam = tab === 'My Team';
   const spCount  = pitchers.filter(p => p._role === 'SP').length;
   const rpCount  = pitchers.filter(p => p._role === 'RP').length;
