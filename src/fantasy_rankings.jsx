@@ -26,12 +26,12 @@ function hasPos(player, tab) {
 }
 
 // ── Scoring ───────────────────────────────────────────────────────────────────
-function scoreHitters(players) {
+function scoreHitters(players, hw) {
   if (!players.length) return [];
   const cats = [
-    { key: 'wOBA', w: 0.30 }, { key: 'HR', w: 0.20 },
-    { key: 'R',    w: 0.15 }, { key: 'RBI', w: 0.15 },
-    { key: 'SB',   w: 0.10 }, { key: 'OBP', w: 0.10 },
+    { key: 'wOBA', w: hw.wOBA }, { key: 'HR', w: hw.HR },
+    { key: 'R',    w: hw.R    }, { key: 'RBI', w: hw.RBI },
+    { key: 'SB',   w: hw.SB  }, { key: 'OBP', w: hw.OBP },
   ];
   const zMap = {};
   cats.forEach(({ key }) => { zMap[key] = calcZScores(players.map(p => n(p, key, null))); });
@@ -42,7 +42,7 @@ function scoreHitters(players) {
   }));
 }
 
-function scorePitchers(players) {
+function scorePitchers(players, spw, rpw) {
   if (!players.length) return [];
   const withMeta = players.map(p => ({ ...p, _isSP: n(p, 'GS') >= 5, _svH: n(p, 'SV') + n(p, 'HLD') }));
 
@@ -57,18 +57,18 @@ function scorePitchers(players) {
   }
 
   const sp = rankGroup(withMeta.filter(p => p._isSP), [
-    { key: 'SO',   w: 0.20, inv: false, get: p => n(p, 'SO') },
-    { key: 'ERA',  w: 0.20, inv: true,  get: p => n(p, 'ERA', 4.5) },
-    { key: 'WHIP', w: 0.20, inv: true,  get: p => n(p, 'WHIP', 1.35) },
-    { key: 'QS',   w: 0.20, inv: false, get: p => n(p, 'QS') },
-    { key: 'FIP',  w: 0.20, inv: true,  get: p => n(p, 'FIP', 4.5) },
+    { key: 'SO',   w: spw.SO,   inv: false, get: p => n(p, 'SO') },
+    { key: 'ERA',  w: spw.ERA,  inv: true,  get: p => n(p, 'ERA', 4.5) },
+    { key: 'WHIP', w: spw.WHIP, inv: true,  get: p => n(p, 'WHIP', 1.35) },
+    { key: 'QS',   w: spw.QS,   inv: false, get: p => n(p, 'QS') },
+    { key: 'FIP',  w: spw.FIP,  inv: true,  get: p => n(p, 'FIP', 4.5) },
   ]).map(p => ({ ...p, _role: 'SP', _type: 'pitcher' }));
 
   const rp = rankGroup(withMeta.filter(p => !p._isSP), [
-    { key: 'SO',   w: 0.25, inv: false, get: p => n(p, 'SO') },
-    { key: 'ERA',  w: 0.15, inv: true,  get: p => n(p, 'ERA', 3.5) },
-    { key: 'WHIP', w: 0.30, inv: true,  get: p => n(p, 'WHIP', 1.2) },
-    { key: '_svH', w: 0.30, inv: false, get: p => p._svH },
+    { key: 'SO',   w: rpw.SO,   inv: false, get: p => n(p, 'SO') },
+    { key: 'ERA',  w: rpw.ERA,  inv: true,  get: p => n(p, 'ERA', 3.5) },
+    { key: 'WHIP', w: rpw.WHIP, inv: true,  get: p => n(p, 'WHIP', 1.2) },
+    { key: '_svH', w: rpw.svH,  inv: false, get: p => p._svH },
   ]).map(p => ({ ...p, _role: 'RP', _type: 'pitcher' }));
 
   return [...sp, ...rp];
@@ -79,12 +79,11 @@ function scorePitchers(players) {
 //   25% FantasyPros consensus (normalised to same -3→+3 scale)
 // SP dampened to 0.74x, RP to 0.68x before blend — elite arms stay high,
 // mid-tier pitchers settle below comparable hitters.
-function blendedScore(player) {
+function blendedScore(player, scale) {
   const zRaw = player._score;
   if (player._type === 'pitcher') {
-    // SP full weight, RP discounted to reflect fewer scoring categories
-    const scale = player._role === 'SP' ? 1.0 : 0.55;
-    return zRaw * scale;
+    const s = player._role === 'SP' ? (scale?.sp ?? 1.0) : (scale?.rp ?? 0.55);
+    return zRaw * s;
   }
   return zRaw;
 }
@@ -100,6 +99,38 @@ function scoreColor(s) {
 function barPct(s) { return Math.min(100, Math.max(0, ((s + 3) / 6) * 100)) + '%'; }
 function fmt(v, d = 0) { const f = parseFloat(v); return isNaN(f) ? '—' : f.toFixed(d); }
 
+const DEFAULT_WEIGHTS = {
+  hit:  { wOBA:0.30, HR:0.20, R:0.15, RBI:0.15, SB:0.10, OBP:0.10 },
+  sp:   { SO:0.20, ERA:0.20, WHIP:0.20, QS:0.20, FIP:0.20 },
+  rp:   { SO:0.25, ERA:0.15, WHIP:0.30, svH:0.30 },
+  scale:{ sp:1.0, rp:0.55 },
+};
+
+function WeightSlider({ label, value, onChange, isDefault, min=0, max=1, step=0.01 }) {
+  const pct = Math.round(value * 100);
+  return (
+    <div style={{marginBottom:10}}>
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:4}}>
+        <span style={{fontSize:11,fontWeight:700,letterSpacing:'.06em',
+          color: isDefault ? '#4a6a8a' : '#dde6f0'}}>{label}</span>
+        <span style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:11,fontWeight:700,
+          color: isDefault ? '#2a4a6a' : '#00e87a',minWidth:36,textAlign:'right'}}>
+          {max <= 1.5 && step <= 0.01 ? `${pct}%` : value.toFixed(2)}
+        </span>
+      </div>
+      <div style={{position:'relative',height:4,background:'#0a1828',borderRadius:2}}>
+        <div style={{position:'absolute',left:0,top:0,height:'100%',borderRadius:2,
+          background: isDefault ? '#1a3050' : '#00e87a',
+          width:`${((value-min)/(max-min))*100}%`,transition:'width .1s'}} />
+      </div>
+      <input type="range" min={min} max={max} step={step} value={value}
+        onChange={e => onChange(parseFloat(e.target.value))}
+        style={{width:'100%',margin:'4px 0 0',accentColor:'#00e87a',cursor:'pointer',
+          height:16,opacity:0.8}} />
+    </div>
+  );
+}
+
 const TABS = ['Overall', 'C', '1B', '2B', '3B', 'SS', 'OF', 'UTIL', 'SP', 'RP', 'My Team'];
 
 function SortTH({ col, label, w, align='right', pr, color, sortCol, sortDir, onSort }) {
@@ -109,7 +140,7 @@ function SortTH({ col, label, w, align='right', pr, color, sortCol, sortDir, onS
     <th onClick={() => onSort(col)}
         style={{
           width: w, minWidth: w, padding: pr ? `8px ${pr}px 8px 4px` : '8px 8px',
-          textAlign: align, fontSize: 10, fontWeight: 700,
+          textAlign: align, fontSize: 16, fontWeight: 700,
           letterSpacing: '.08em', whiteSpace: 'nowrap',
           color: active ? '#fff' : (color || '#4a6a8a'),
           cursor: 'pointer', userSelect: 'none',
@@ -127,9 +158,58 @@ function SortTH({ col, label, w, align='right', pr, color, sortCol, sortDir, onS
 export default function DiamondRanks() {
   const [tab, setTab]       = useState('Overall');
   const [search, setSearch] = useState('');
-  const [minPA, setMinPA]   = useState(150);
+  const [teamFilter, setTeamFilter] = useState('');
+
+  const DEFAULT_LEAGUE = {
+    format: 'H2H Categories',   // 'H2H Categories' | 'H2H Points' | 'Rotisserie' | 'Total Points'
+    teams: 10,
+    hitCats:  { R:true, HR:true, RBI:true, SB:true, OBP:true, wOBA:true, AVG:false, H:false, TB:false, XBH:false },
+    pitchCats:{ K:true, ERA:true, WHIP:true, QS:true, 'SV+H':true, SV:false, HLD:false, BB:false, IP:false },
+  };
+
+  const [league, setLeague] = useState(() => {
+    try {
+      const saved = localStorage.getItem('diamondRanks_league');
+      return saved ? { ...DEFAULT_LEAGUE, ...JSON.parse(saved) } : DEFAULT_LEAGUE;
+    } catch { return DEFAULT_LEAGUE; }
+  });
+  const [showLeague, setShowLeague] = useState(false);
+
+  useEffect(() => {
+    try { localStorage.setItem('diamondRanks_league', JSON.stringify(league)); }
+    catch {}
+  }, [league]);
+
+  const resetLeague = () => {
+    setLeague(DEFAULT_LEAGUE);
+    localStorage.removeItem('diamondRanks_league');
+  };
+
+  const toggleCat = (group, key) =>
+    setLeague(prev => ({ ...prev, [group]: { ...prev[group], [key]: !prev[group][key] } }));
   const [hovered, setHov]   = useState(null);
-  const [showInfo, setInfo] = useState(false);
+  const [showInfo, setInfo]   = useState(false);
+  const [showWeights, setShowWeights] = useState(false);
+  const [weights, setWeights] = useState(() => {
+    try {
+      const saved = localStorage.getItem('diamondRanks_weights');
+      return saved ? JSON.parse(saved) : DEFAULT_WEIGHTS;
+    } catch { return DEFAULT_WEIGHTS; }
+  });
+
+  useEffect(() => {
+    try { localStorage.setItem('diamondRanks_weights', JSON.stringify(weights)); }
+    catch {}
+  }, [weights]);
+
+  const resetWeights = () => {
+    setWeights(DEFAULT_WEIGHTS);
+    localStorage.removeItem('diamondRanks_weights');
+  };
+
+  const setW = (group, key, val) => {
+    setWeights(prev => ({ ...prev, [group]: { ...prev[group], [key]: val } }));
+  };
   const [drafted, setDrafted] = useState(() => {
     try {
       const saved = localStorage.getItem('diamondRanks_drafted');
@@ -147,13 +227,13 @@ export default function DiamondRanks() {
   const [sortDir, setSortDir] = useState('desc');
 
 
-  const hitters  = useMemo(() => scoreHitters(FANGRAPHS_HITTERS.filter(p => n(p, 'PA') >= minPA)), [minPA]);
-  const pitchers = useMemo(() => scorePitchers(FANGRAPHS_PITCHERS), []);
+  const hitters  = useMemo(() => scoreHitters(FANGRAPHS_HITTERS.filter(p => n(p, 'PA') >= 150), weights.hit), [weights.hit]);
+  const pitchers = useMemo(() => scorePitchers(FANGRAPHS_PITCHERS, weights.sp, weights.rp), [weights.sp, weights.rp]);
 
   const allBlended = useMemo(() => [
-    ...hitters.map(p  => ({ ...p, _overall: blendedScore(p) })),
-    ...pitchers.map(p => ({ ...p, _overall: blendedScore(p) })),
-  ], [hitters, pitchers]);
+    ...hitters.map(p  => ({ ...p, _overall: blendedScore(p, weights.scale) })),
+    ...pitchers.map(p => ({ ...p, _overall: blendedScore(p, weights.scale) })),
+  ], [hitters, pitchers, weights.scale]);
 
   const overallRankMap = useMemo(() => {
     const sorted = [...allBlended].sort((a, b) => b._overall - a._overall);
@@ -171,6 +251,7 @@ export default function DiamondRanks() {
     else pool = allBlended.filter(p => p._type === 'hitter' && hasPos(p, tab)).map(p => ({ ...p, _display: p._overall }));
     const q = search.toLowerCase().trim();
     if (q) pool = pool.filter(p => p.Name?.toLowerCase().includes(q) || p.Team?.toLowerCase().includes(q));
+    if (teamFilter) pool = pool.filter(p => p.Team === teamFilter);
     // Default sort by score; override with user-selected column
     const getVal = (p, col) => {
       if (!col || col === '_display') return p._display;
@@ -182,7 +263,7 @@ export default function DiamondRanks() {
       return sortDir === 'desc' ? bv - av : av - bv;
     });
     return sorted.map((p, i) => ({ ...p, _posRank: i + 1 }));
-  }, [tab, allBlended, hitters, pitchers, search, drafted, sortCol, sortDir]);
+  }, [tab, allBlended, hitters, pitchers, search, teamFilter, drafted, sortCol, sortDir]);
 
   const handleSort = (col) => {
     if (sortCol === col) {
@@ -276,7 +357,7 @@ export default function DiamondRanks() {
         ::-webkit-scrollbar{width:5px;height:5px}
         ::-webkit-scrollbar-track{background:#080f1e}
         ::-webkit-scrollbar-thumb{background:#1e3a5f;border-radius:3px}
-        .tab{cursor:pointer;padding:9px 20px;font-family:inherit;font-size:13px;font-weight:700;letter-spacing:.07em;border:none;border-bottom:2px solid transparent;background:transparent;color:#4a6a8a;transition:all .15s;white-space:nowrap}
+        .tab{cursor:pointer;padding:9px 20px;font-family:inherit;font-size:20px;font-weight:700;letter-spacing:.07em;border:none;border-bottom:2px solid transparent;background:transparent;color:#4a6a8a;transition:all .15s;white-space:nowrap}
         .tab:hover{color:#7eb8ff;border-bottom-color:#2d4a7a}
         .tab.on{color:#5aadff;border-bottom-color:#5aadff}
         .btn{cursor:pointer;font-family:inherit;font-weight:700;letter-spacing:.08em;border-radius:4px;border:none;transition:all .15s}
@@ -305,17 +386,31 @@ export default function DiamondRanks() {
                 <rect x="53.5" y="28.5" width="7" height="7" rx="1.2" fill="#dde6f0" transform="rotate(45 57 32)"/>
                 <polygon points="32,60 28.5,56.5 28.5,53 35.5,53 35.5,56.5" fill="#dde6f0"/>
               </svg> DIAMOND RANKS</span>
-              <span style={{background:'#0f2444',color:'#5aadff',border:'1px solid #2a5090',padding:'3px 9px',borderRadius:20,fontSize:11,fontWeight:700,letterSpacing:'.1em'}}>10-TEAM H2H</span>
+              <span style={{background:'#0f2444',color:'#5aadff',border:'1px solid #2a5090',padding:'3px 9px',borderRadius:20,fontSize:11,fontWeight:700,letterSpacing:'.1em',cursor:'pointer'}}
+                onClick={() => setShowLeague(v => !v)}>
+                {league.teams}-TEAM · {league.format.toUpperCase()} ✎
+              </span>
               <span style={{background:'#0a2a14',color:'#00e87a',border:'1px solid #1a6030',padding:'3px 9px',borderRadius:20,fontSize:11,fontWeight:700,letterSpacing:'.1em'}}>STEAMER 2026</span>
-              <span style={{background:'#1a1040',color:'#a78bfa',border:'1px solid #3a2080',padding:'3px 9px',borderRadius:20,fontSize:11,fontWeight:700,letterSpacing:'.1em'}}>+ FANTASYPROS ECR</span>
             </div>
-            <div style={{marginTop:4,fontSize:12,color:'#4a6a8a',letterSpacing:'.03em'}}>
-              HIT: R · HR · RBI · SB · OBP · wOBA &nbsp;·&nbsp; PITCH: K · ERA · WHIP · QS · SV+H &nbsp;·&nbsp;
+            <div style={{marginTop:4,fontSize:12,color:'#4a6a8a',letterSpacing:'.03em',display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+              <span>HIT: {Object.entries(league.hitCats).filter(([,v])=>v).map(([k])=>k).join(' · ')}</span>
+              <span style={{color:'#1a3050'}}>&nbsp;·&nbsp;</span>
+              <span>PITCH: {Object.entries(league.pitchCats).filter(([,v])=>v).map(([k])=>k).join(' · ')}</span>
+              <span style={{color:'#1a3050'}}>&nbsp;·&nbsp;</span>
               <span style={{color:'#2a5a3a'}}>{hitters.length} hitters · {spCount} SP · {rpCount} RP</span>
+              <span style={{color:'#1a3050'}}>&nbsp;·&nbsp;</span>
+              <span style={{color:'#2a4a6a'}}>{league.teams}-Team · {league.format}</span>
             </div>
           </div>
           <button className="btn" style={{background:'#0b1e38',color:'#5aadff',border:'1px solid #1e3a5f',padding:'8px 14px',fontSize:13}} onClick={()=>setInfo(v=>!v)}>
             {showInfo ? '✕ CLOSE' : 'ℹ SCORING'}
+          </button>
+          <button className="btn" onClick={() => setShowWeights(v => !v)}
+            style={{background: showWeights ? '#071a0f' : '#0b1e38',
+                    color: showWeights ? '#00e87a' : '#2a6a4a',
+                    border: showWeights ? '1px solid #1a6030' : '1px solid #1e3a5f',
+                    padding:'8px 14px',fontSize:13}}>
+            {showWeights ? '✕ CLOSE' : '⚙ WEIGHTS'}
           </button>
         </div>
       </div>
@@ -351,13 +446,19 @@ export default function DiamondRanks() {
       {/* Controls */}
       <div style={{background:'#04080f',borderBottom:'1px solid #0d1e32',padding:'10px 24px',display:'flex',gap:20,flexWrap:'wrap',alignItems:'center'}}>
         <input className="si" placeholder="🔍  Search player or team..." value={search} onChange={e=>setSearch(e.target.value)} />
-        {!isPitch && (
-          <div style={{display:'flex',alignItems:'center',gap:8}}>
-            <span style={{fontSize:12,color:'#3a5a7a',fontWeight:700,letterSpacing:'.06em'}}>MIN PA</span>
-            <input type="range" min={50} max={500} step={25} value={minPA} onChange={e=>setMinPA(+e.target.value)} />
-            <span style={{fontFamily:'IBM Plex Mono',fontSize:12,color:'#5aadff',minWidth:30}}>{minPA}</span>
-          </div>
-        )}
+        <select value={teamFilter} onChange={e => setTeamFilter(e.target.value)}
+          style={{background:'#04080f',border:'1px solid #1a3050',color: teamFilter ? '#dde6f0' : '#4a6a8a',
+            fontFamily:"'Barlow Condensed',sans-serif",fontSize:14,fontWeight:600,
+            letterSpacing:'.06em',padding:'7px 12px',borderRadius:6,cursor:'pointer',
+            outline:'none',minWidth:110}}>
+          <option value="">ALL TEAMS</option>
+          {['ARI','ATH','ATL','BAL','BOS','CHC','CHW','CIN','CLE','COL','DET','HOU',
+            'KCR','LAA','LAD','MIA','MIL','MIN','NYM','NYY','PHI','PIT','SDP','SEA',
+            'SFG','STL','TBR','TEX','TOR','WSN'].map(t => (
+            <option key={t} value={t}>{t}</option>
+          ))}
+        </select>
+        
         <div style={{marginLeft:'auto',display:'flex',alignItems:'center',gap:12}}>
           {tab === 'Overall' && <span style={{fontSize:11,color:'#a78bfa',fontFamily:'IBM Plex Mono',letterSpacing:'.04em'}}>75% stats + 25% ECR</span>}
           <span style={{fontFamily:'IBM Plex Mono',fontSize:11,color:'#2a4060'}}>{rows.length} PLAYERS</span>
@@ -414,6 +515,159 @@ export default function DiamondRanks() {
       </div>
 
 
+      {/* League Settings Panel */}
+      {showLeague && (
+        <div style={{background:'#06101e',borderBottom:'1px solid #0d1e32',padding:'20px 24px'}}>
+          <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:18}}>
+            <span style={{fontSize:20,fontWeight:800,letterSpacing:'.15em',color:'#5aadff'}}>⚙ LEAGUE SETTINGS</span>
+            <button onClick={resetLeague}
+              style={{cursor:'pointer',fontFamily:"'Barlow Condensed',sans-serif",fontSize:11,
+                fontWeight:700,letterSpacing:'.08em',padding:'4px 12px',borderRadius:4,
+                border:'1px solid #5a2020',background:'#1a0808',color:'#f87272'}}>
+              ↺ RESET TO DEFAULTS
+            </button>
+          </div>
+
+          <div style={{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:24}}>
+
+            {/* Format + Teams */}
+            <div>
+              <div style={{fontSize:16,fontWeight:800,letterSpacing:'.12em',color:'#5aadff',marginBottom:12}}>FORMAT</div>
+              <div style={{marginBottom:14}}>
+                <div style={{fontSize:11,fontWeight:700,letterSpacing:'.08em',color:'#4a6a8a',marginBottom:6}}>LEAGUE TYPE</div>
+                {['H2H Categories','H2H Points','Rotisserie','Total Points'].map(f => (
+                  <label key={f} style={{display:'flex',alignItems:'center',gap:8,marginBottom:6,cursor:'pointer'}}>
+                    <input type="radio" name="format" checked={league.format===f}
+                      onChange={() => setLeague(prev => ({...prev, format:f}))}
+                      style={{accentColor:'#5aadff',cursor:'pointer'}} />
+                    <span style={{fontSize:13,fontWeight:600,color: league.format===f ? '#dde6f0' : '#4a6a8a',
+                      letterSpacing:'.04em'}}>{f}</span>
+                  </label>
+                ))}
+              </div>
+              <div>
+                <div style={{fontSize:11,fontWeight:700,letterSpacing:'.08em',color:'#4a6a8a',marginBottom:6}}>TOTAL TEAMS</div>
+                <div style={{display:'flex',flexWrap:'wrap',gap:6}}>
+                  {[8,10,12,14,16].map(n => (
+                    <button key={n} onClick={() => setLeague(prev => ({...prev, teams:n}))}
+                      style={{cursor:'pointer',fontFamily:"'Barlow Condensed',sans-serif",
+                        fontSize:13,fontWeight:700,padding:'4px 12px',borderRadius:4,
+                        border: league.teams===n ? '1px solid #5aadff' : '1px solid #1a3050',
+                        background: league.teams===n ? '#0f2444' : '#04080f',
+                        color: league.teams===n ? '#5aadff' : '#4a6a8a'}}>
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Hitting Categories */}
+            <div>
+              <div style={{fontSize:16,fontWeight:800,letterSpacing:'.12em',color:'#00e87a',marginBottom:12}}>HITTING CATEGORIES</div>
+              {Object.keys(league.hitCats).map(cat => (
+                <label key={cat} style={{display:'flex',alignItems:'center',gap:8,marginBottom:8,cursor:'pointer'}}>
+                  <input type="checkbox" checked={league.hitCats[cat]}
+                    onChange={() => toggleCat('hitCats', cat)}
+                    style={{accentColor:'#00e87a',cursor:'pointer',width:14,height:14}} />
+                  <span style={{fontSize:13,fontWeight:700,letterSpacing:'.06em',
+                    color: league.hitCats[cat] ? '#dde6f0' : '#2a4a6a'}}>{cat}</span>
+                </label>
+              ))}
+            </div>
+
+            {/* Pitching Categories */}
+            <div>
+              <div style={{fontSize:16,fontWeight:800,letterSpacing:'.12em',color:'#a78bfa',marginBottom:12}}>PITCHING CATEGORIES</div>
+              {Object.keys(league.pitchCats).map(cat => (
+                <label key={cat} style={{display:'flex',alignItems:'center',gap:8,marginBottom:8,cursor:'pointer'}}>
+                  <input type="checkbox" checked={league.pitchCats[cat]}
+                    onChange={() => toggleCat('pitchCats', cat)}
+                    style={{accentColor:'#a78bfa',cursor:'pointer',width:14,height:14}} />
+                  <span style={{fontSize:13,fontWeight:700,letterSpacing:'.06em',
+                    color: league.pitchCats[cat] ? '#dde6f0' : '#2a4a6a'}}>{cat}</span>
+                </label>
+              ))}
+            </div>
+
+            {/* Summary */}
+            <div>
+              <div style={{fontSize:16,fontWeight:800,letterSpacing:'.12em',color:'#ffd060',marginBottom:12}}>ACTIVE SETTINGS</div>
+              <div style={{fontSize:12,color:'#4a6a8a',lineHeight:1.8}}>
+                <div><span style={{color:'#5aadff',fontWeight:700}}>Format:</span> {league.format}</div>
+                <div><span style={{color:'#5aadff',fontWeight:700}}>Teams:</span> {league.teams}</div>
+                <div style={{marginTop:8}}><span style={{color:'#00e87a',fontWeight:700}}>Hitting:</span><br/>
+                  {Object.entries(league.hitCats).filter(([,v])=>v).map(([k])=>k).join(', ') || '—'}
+                </div>
+                <div style={{marginTop:8}}><span style={{color:'#a78bfa',fontWeight:700}}>Pitching:</span><br/>
+                  {Object.entries(league.pitchCats).filter(([,v])=>v).map(([k])=>k).join(', ') || '—'}
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      )}
+
+      {/* Weights Panel */}
+      {showWeights && (
+        <div style={{background:'#06101e',borderBottom:'1px solid #0d1e32',padding:'20px 24px'}}>
+          <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:18}}>
+            <span style={{fontSize:20,fontWeight:800,letterSpacing:'.15em',color:'#5aadff'}}>⚙ SCORING WEIGHTS</span>
+            <button onClick={resetWeights}
+              style={{cursor:'pointer',fontFamily:"'Barlow Condensed',sans-serif",fontSize:11,
+                fontWeight:700,letterSpacing:'.08em',padding:'4px 12px',borderRadius:4,
+                border:'1px solid #5a2020',background:'#1a0808',color:'#f87272'}}>
+              ↺ RESET TO DEFAULTS
+            </button>
+          </div>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:24}}>
+
+            {/* Hitter Weights */}
+            <div>
+              <div style={{fontSize:16,fontWeight:800,letterSpacing:'.12em',color:'#00e87a',marginBottom:12}}>HITTERS</div>
+              {[['wOBA','wOBA'],['HR','HR'],['R','R'],['RBI','RBI'],['SB','SB'],['OBP','OBP']].map(([key,label]) => (
+                <WeightSlider key={key} label={label} value={weights.hit[key]}
+                  onChange={v => setW('hit', key, v)}
+                  isDefault={weights.hit[key] === DEFAULT_WEIGHTS.hit[key]} />
+              ))}
+            </div>
+
+            {/* SP Weights */}
+            <div>
+              <div style={{fontSize:16,fontWeight:800,letterSpacing:'.12em',color:'#5aadff',marginBottom:12}}>STARTING PITCHERS</div>
+              {[['SO','K'],['ERA','ERA'],['WHIP','WHIP'],['QS','QS'],['FIP','FIP']].map(([key,label]) => (
+                <WeightSlider key={key} label={label} value={weights.sp[key]}
+                  onChange={v => setW('sp', key, v)}
+                  isDefault={weights.sp[key] === DEFAULT_WEIGHTS.sp[key]} />
+              ))}
+              <div style={{marginTop:14,borderTop:'1px solid #0d1e32',paddingTop:12}}>
+                <div style={{fontSize:10,fontWeight:700,letterSpacing:'.1em',color:'#4a6a8a',marginBottom:8}}>SP OVERALL SCALE</div>
+                <WeightSlider label="SP Weight" value={weights.scale.sp} min={0.5} max={1.5} step={0.05}
+                  onChange={v => setW('scale','sp',v)}
+                  isDefault={weights.scale.sp === DEFAULT_WEIGHTS.scale.sp} />
+              </div>
+            </div>
+
+            {/* RP Weights */}
+            <div>
+              <div style={{fontSize:16,fontWeight:800,letterSpacing:'.12em',color:'#a78bfa',marginBottom:12}}>RELIEF PITCHERS</div>
+              {[['SO','K'],['ERA','ERA'],['WHIP','WHIP'],['svH','SV+H']].map(([key,label]) => (
+                <WeightSlider key={key} label={label} value={weights.rp[key]}
+                  onChange={v => setW('rp', key, v)}
+                  isDefault={weights.rp[key] === DEFAULT_WEIGHTS.rp[key]} />
+              ))}
+              <div style={{marginTop:14,borderTop:'1px solid #0d1e32',paddingTop:12}}>
+                <div style={{fontSize:10,fontWeight:700,letterSpacing:'.1em',color:'#4a6a8a',marginBottom:8}}>RP OVERALL SCALE</div>
+                <WeightSlider label="RP Weight" value={weights.scale.rp} min={0.2} max={1.0} step={0.05}
+                  onChange={v => setW('scale','rp',v)}
+                  isDefault={weights.scale.rp === DEFAULT_WEIGHTS.scale.rp} />
+              </div>
+            </div>
+
+          </div>
+        </div>
+      )}
 
       {/* Table */}
       <div style={{overflowX:'auto',paddingBottom:56}}>
@@ -598,7 +852,7 @@ export default function DiamondRanks() {
 }
 
 function TH({w,minW,align='left',pl=8,pr=8,color='#4a6a8a'}) {
-  return {padding:`10px ${pr}px 10px ${pl}px`,textAlign:align,fontSize:11,color,fontWeight:700,letterSpacing:'.1em',width:w,minWidth:minW,whiteSpace:'nowrap',background:'#070f22'};
+  return {padding:`10px ${pr}px 10px ${pl}px`,textAlign:align,fontSize:16,color,fontWeight:700,letterSpacing:'.1em',width:w,minWidth:minW,whiteSpace:'nowrap',background:'#070f22'};
 }
 function TD({align='left',pl=8,pr=8}) {
   return {padding:`10px ${pr}px 10px ${pl}px`,textAlign:align,verticalAlign:'middle'};
