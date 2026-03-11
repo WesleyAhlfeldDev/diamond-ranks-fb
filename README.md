@@ -16,7 +16,9 @@ No backend. No account. Runs entirely in the browser.
 ## Features
 
 ### 📊 Rankings
-- **Overall, positional, and pitcher tabs** — Overall, C, 1B, 2B, 3B, SS, OF, UTIL, SP, RP
+- **Overall, positional, and pitcher tabs** — Overall, C, 1B, 2B, 3B, SS, OF, UTIL, SP, RP, Hitters, Pitchers
+- **Hitters tab** — all 380+ projected hitters in one ranked list with hitting stat columns
+- **Pitchers tab** — all 680+ projected pitchers (SP + RP combined) in one ranked list with pitching stat columns
 - **OVR column** — unified rank across all player types for cross-position comparison
 - **Blend Score bar** — visual tier indicator (Elite / Above Avg / Average / Below Avg / Poor)
 - **Sortable columns** — click any stat header to sort; ERA/WHIP/FIP default ascending
