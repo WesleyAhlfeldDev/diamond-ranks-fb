@@ -22,6 +22,7 @@ No backend. No account. Runs entirely in the browser.
 - **Sortable columns** — click any stat header to sort; ERA/WHIP/FIP default ascending
 - **Search** — filter by player name or team name
 - **Team dropdown** — filter the table to a single MLB team
+- **Baseball Savant links** — every player name is a clickable link to their Baseball Savant page, opening in a new tab
 
 ### ⚙️ Scoring Weights
 Adjust the weight of every scoring category live via sliders. Rankings re-sort instantly as you drag.
@@ -57,6 +58,14 @@ Default point values are pre-filled (e.g. HR=4, SB=2, W=5, K=1, ER=-1) and fully
 - **⭐ My Team tab** shows your full roster in one place
 - Draft state persists across page refreshes
 - **Clear Draft** button in the footer resets everything
+
+### ⚡ Sleepers
+- Click the ⚡ icon on any row to bookmark a player as a personal sleeper — someone you value higher than consensus
+- **⚡ Sleepers tab** shows all your bookmarked players ranked together in one list
+- Sleeper rows get a subtle gold tint in the main table so they stand out while browsing
+- When a player gets drafted, they are automatically removed from your sleepers list
+- **Clear Sleepers** button in the footer removes all bookmarks
+- Sleeper list persists across page refreshes via localStorage
 
 ---
 
@@ -144,6 +153,7 @@ All user settings are saved to `localStorage` automatically and restored on page
 | `diamondRanks_weights` | Stat weights for hitters, SP, RP, and scale |
 | `diamondRanks_league` | League format, team count, active categories, point values |
 | `diamondRanks_drafted` | Draft ownership map (mine / theirs) |
+| `diamondRanks_sleepers` | Set of bookmarked sleeper player keys |
 
 ---
 
