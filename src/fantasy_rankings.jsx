@@ -102,6 +102,28 @@ function fmt(v, d = 0) { const f = parseFloat(v); return isNaN(f) ? '—' : f.to
 
 const TABS = ['Overall', 'C', '1B', '2B', '3B', 'SS', 'OF', 'UTIL', 'SP', 'RP', 'My Team'];
 
+function SortTH({ col, label, w, align='right', pr, color, sortCol, sortDir, onSort }) {
+  const active = sortCol === col;
+  const arrow  = active ? (sortDir === 'desc' ? ' ▼' : ' ▲') : '';
+  return (
+    <th onClick={() => onSort(col)}
+        style={{
+          width: w, minWidth: w, padding: pr ? `8px ${pr}px 8px 4px` : '8px 8px',
+          textAlign: align, fontSize: 10, fontWeight: 700,
+          letterSpacing: '.08em', whiteSpace: 'nowrap',
+          color: active ? '#fff' : (color || '#4a6a8a'),
+          cursor: 'pointer', userSelect: 'none',
+          borderBottom: active ? '2px solid #5aadff' : '2px solid transparent',
+          background: active ? '#0a1830' : 'transparent',
+          transition: 'all .15s',
+        }}
+        onMouseOver={e => { if (!active) e.currentTarget.style.color = '#94a3b8'; }}
+        onMouseOut={e  => { if (!active) e.currentTarget.style.color = color || '#4a6a8a'; }}>
+      {label}{arrow}
+    </th>
+  );
+}
+
 export default function DiamondRanks() {
   const [tab, setTab]       = useState('Overall');
   const [search, setSearch] = useState('');
@@ -120,7 +142,9 @@ export default function DiamondRanks() {
     try { localStorage.setItem('diamondRanks_drafted', JSON.stringify(drafted)); }
     catch {}
   }, [drafted]);
-  const [popup, setPopup]         = useState(null); // { name, x, y }
+  const [popup, setPopup]   = useState(null);
+  const [sortCol, setSortCol] = useState(null);
+  const [sortDir, setSortDir] = useState('desc');
 
 
   const hitters  = useMemo(() => scoreHitters(FANGRAPHS_HITTERS.filter(p => n(p, 'PA') >= minPA)), [minPA]);
@@ -147,9 +171,28 @@ export default function DiamondRanks() {
     else pool = allBlended.filter(p => p._type === 'hitter' && hasPos(p, tab)).map(p => ({ ...p, _display: p._overall }));
     const q = search.toLowerCase().trim();
     if (q) pool = pool.filter(p => p.Name?.toLowerCase().includes(q) || p.Team?.toLowerCase().includes(q));
-    const sorted = [...pool].sort((a, b) => b._display - a._display);
+    // Default sort by score; override with user-selected column
+    const getVal = (p, col) => {
+      if (!col || col === '_display') return p._display;
+      if (col === '_svH') return (parseFloat(p.SV)||0) + (parseFloat(p.HLD)||0);
+      return parseFloat(p[col]) || 0;
+    };
+    const sorted = [...pool].sort((a, b) => {
+      const av = getVal(a, sortCol), bv = getVal(b, sortCol);
+      return sortDir === 'desc' ? bv - av : av - bv;
+    });
     return sorted.map((p, i) => ({ ...p, _posRank: i + 1 }));
-  }, [tab, allBlended, hitters, pitchers, search, drafted]);
+  }, [tab, allBlended, hitters, pitchers, search, drafted, sortCol, sortDir]);
+
+  const handleSort = (col) => {
+    if (sortCol === col) {
+      setSortDir(d => d === 'desc' ? 'asc' : 'desc');
+    } else {
+      setSortCol(col);
+      // ERA, WHIP, FIP are "lower is better" — default asc
+      setSortDir(['ERA','WHIP','FIP'].includes(col) ? 'asc' : 'desc');
+    }
+  };
 
   const handleCheckbox = (draftKey, e) => {
     if (drafted[draftKey]) {
@@ -251,7 +294,17 @@ export default function DiamondRanks() {
         <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',gap:10}}>
           <div>
             <div style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>
-              <span style={{fontSize:26,fontWeight:800,letterSpacing:'.06em',color:'#5aadff',textShadow:'0 0 24px rgba(90,173,255,.4)'}}>⚾ DIAMOND RANKS</span>
+              <span style={{fontSize:26,fontWeight:800,letterSpacing:'.06em',color:'#5aadff',textShadow:'0 0 24px rgba(90,173,255,.4)'}}><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" style={{width:22,height:22,marginRight:6,flexShrink:0,verticalAlign:'middle',display:'inline-block'}}>
+                <polygon points="32,5 59,32 32,59 5,32" fill="#081a08"/>
+                <polygon points="32,5 59,32 32,59 5,32" fill="none" stroke="#5aadff" strokeWidth="2.8" strokeLinejoin="round"/>
+                <line x1="32" y1="59" x2="5" y2="32" stroke="#5aadff" strokeWidth="1.2" strokeDasharray="3,3" opacity="0.4"/>
+                <line x1="32" y1="59" x2="59" y2="32" stroke="#5aadff" strokeWidth="1.2" strokeDasharray="3,3" opacity="0.4"/>
+                <circle cx="32" cy="32" r="3" fill="#0a1828" stroke="#5aadff" strokeWidth="1.4"/>
+                <rect x="28.5" y="4" width="7" height="7" rx="1.2" fill="#dde6f0" transform="rotate(45 32 7.5)"/>
+                <rect x="3" y="28.5" width="7" height="7" rx="1.2" fill="#dde6f0" transform="rotate(45 6.5 32)"/>
+                <rect x="53.5" y="28.5" width="7" height="7" rx="1.2" fill="#dde6f0" transform="rotate(45 57 32)"/>
+                <polygon points="32,60 28.5,56.5 28.5,53 35.5,53 35.5,56.5" fill="#dde6f0"/>
+              </svg> DIAMOND RANKS</span>
               <span style={{background:'#0f2444',color:'#5aadff',border:'1px solid #2a5090',padding:'3px 9px',borderRadius:20,fontSize:11,fontWeight:700,letterSpacing:'.1em'}}>10-TEAM H2H</span>
               <span style={{background:'#0a2a14',color:'#00e87a',border:'1px solid #1a6030',padding:'3px 9px',borderRadius:20,fontSize:11,fontWeight:700,letterSpacing:'.1em'}}>STEAMER 2026</span>
               <span style={{background:'#1a1040',color:'#a78bfa',border:'1px solid #3a2080',padding:'3px 9px',borderRadius:20,fontSize:11,fontWeight:700,letterSpacing:'.1em'}}>+ FANTASYPROS ECR</span>
@@ -311,6 +364,40 @@ export default function DiamondRanks() {
         </div>
       </div>
 
+      {/* ── Branding Header ── */}
+      <div style={{background:'#02060f',borderBottom:'1px solid #0a1628',padding:'12px 24px',display:'flex',alignItems:'center',justifyContent:'space-between'}}>
+        <div style={{display:'flex',alignItems:'center',gap:16}}>
+          <img src={`data:image/png;base64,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`}
+               alt="Ahlfeld Solutions"
+               style={{height:28,objectFit:'contain',opacity:0.92}} />
+          <div style={{width:1,height:32,background:'#0d1e32'}} />
+          <div style={{display:'flex',alignItems:'center',gap:10}}>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" style={{width:34,height:34,flexShrink:0}}>
+            <polygon points="32,5 59,32 32,59 5,32" fill="#081a08"/>
+            <polygon points="32,5 59,32 32,59 5,32" fill="none" stroke="#00e87a" strokeWidth="2.8" strokeLinejoin="round"/>
+            <line x1="32" y1="59" x2="5" y2="32" stroke="#00e87a" strokeWidth="1.2" strokeDasharray="3,3" opacity="0.35"/>
+            <line x1="32" y1="59" x2="59" y2="32" stroke="#00e87a" strokeWidth="1.2" strokeDasharray="3,3" opacity="0.35"/>
+            <circle cx="32" cy="32" r="3" fill="#122a12" stroke="#00e87a" strokeWidth="1.4"/>
+            <rect x="28.5" y="4" width="7" height="7" rx="1.2" fill="#dde6f0" transform="rotate(45 32 7.5)"/>
+            <rect x="3" y="28.5" width="7" height="7" rx="1.2" fill="#dde6f0" transform="rotate(45 6.5 32)"/>
+            <rect x="53.5" y="28.5" width="7" height="7" rx="1.2" fill="#dde6f0" transform="rotate(45 57 32)"/>
+            <polygon points="32,60 28.5,56.5 28.5,53 35.5,53 35.5,56.5" fill="#dde6f0"/>
+          </svg>
+            <div>
+              <div style={{fontSize:18,fontWeight:800,letterSpacing:'.12em',color:'#dde6f0',lineHeight:1.1}}>
+                DIAMOND RANKS
+              </div>
+              <div style={{fontSize:10,fontWeight:600,letterSpacing:'.18em',color:'#2a4a6a',lineHeight:1.1}}>
+                2026 FANTASY BASEBALL · STEAMER PROJECTIONS
+              </div>
+            </div>
+          </div>
+        </div>
+        <div style={{fontSize:10,fontWeight:600,letterSpacing:'.1em',color:'#1a3050'}}>
+          H2H CATEGORIES
+        </div>
+      </div>
+
       {/* Tabs */}
       <div style={{background:'#04080f',borderBottom:'1px solid #0d1e32',display:'flex',padding:'0 16px',overflowX:'auto',alignItems:'stretch'}}>
         {TABS.map(t => {
@@ -318,7 +405,7 @@ export default function DiamondRanks() {
           return (
             <button key={t}
               className={`tab ${tab===t?'on':''}`}
-              onClick={()=>setTab(t)}
+              onClick={()=>{ setTab(t); setSortCol(null); setSortDir('desc'); }}
               style={isTeamTab ? {marginLeft:'auto',color:tab===t?'#00e87a':'#2a6a4a',borderBottomColor:tab===t?'#00e87a':'transparent'} : {}}>
               {isTeamTab ? `⭐ My Team${myCount>0?' ('+myCount+')':''}` : t}
             </button>
@@ -334,30 +421,30 @@ export default function DiamondRanks() {
           <thead>
             <tr style={{background:'#070f22',borderBottom:'2px solid #142840'}}>
               <th style={TH({w:36,align:'center'})}>✓</th>
-              <th style={TH({w:44,align:'center'})}>OVR</th>
+              <SortTH col={null} w={44} label='OVR' align='center' sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
               {tab !== 'Overall' && tab !== 'My Team' && <th style={TH({w:44,align:'center',color:'#f5a623'})}>POS</th>}
               <th style={TH({minW:175,align:'left',pl:16})}>PLAYER</th>
               <th style={TH({w:52,align:'center'})}>TM</th>
               <th style={TH({w:90,align:'center'})}>POS</th>
               {isPitch ? (<>
-                <th style={TH({w:50,align:'right'})}>IP</th>
-                <th style={TH({w:55,align:'right'})}>ERA</th>
-                <th style={TH({w:58,align:'right'})}>WHIP</th>
-                <th style={TH({w:48,align:'right'})}>K</th>
+                <SortTH col="IP"   w={50}  label="IP"   sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
+                <SortTH col="ERA"  w={55}  label="ERA"  sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
+                <SortTH col="WHIP" w={58}  label="WHIP" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
+                <SortTH col="SO"   w={48}  label="K"    sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
                 {tab==='SP'
-                  ? <><th style={TH({w:48,align:'right',color:'#a78bfa'})}>QS</th><th style={TH({w:52,align:'right',color:'#a78bfa'})}>FIP</th></>
-                  : <th style={TH({w:60,align:'right',color:'#ffd060'})}>SV+H</th>}
+                  ? <><SortTH col="QS"  w={48} label="QS"  color="#a78bfa" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
+                      <SortTH col="FIP" w={52} label="FIP" color="#a78bfa" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} /></>
+                  : <SortTH col="_svH" w={60} label="SV+H" color="#ffd060" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />}
               </>) : (<>
-                <th style={TH({w:55,align:'right',color:'#00e87a'})}>wOBA</th>
-                <th style={TH({w:45,align:'right'})}>HR</th>
-                <th style={TH({w:42,align:'right'})}>R</th>
-                <th style={TH({w:48,align:'right'})}>RBI</th>
-                <th style={TH({w:42,align:'right'})}>SB</th>
-                <th style={TH({w:52,align:'right'})}>OBP</th>
+                <SortTH col="wOBA" w={55} label="wOBA" color="#00e87a" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
+                <SortTH col="HR"   w={45} label="HR"   sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
+                <SortTH col="R"    w={42} label="R"    sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
+                <SortTH col="RBI"  w={48} label="RBI"  sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
+                <SortTH col="SB"   w={42} label="SB"   sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
+                <SortTH col="OBP"  w={52} label="OBP"  sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
               </>)}
-              <th style={TH({minW:165,align:'right',pr:24})}>
-                {tab === 'Overall' || tab === 'My Team' ? 'BLEND SCORE' : 'FANTASY SCORE'}
-              </th>
+              <SortTH col="_display" w={165} label={tab==='Overall'||tab==='My Team'?'BLEND SCORE':'FANTASY SCORE'}
+                align="right" pr={24} sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
             </tr>
           </thead>
           <tbody>
