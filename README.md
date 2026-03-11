@@ -1,7 +1,9 @@
 # ⬦ Diamond Ranks
 
 **Fantasy Baseball Rankings Tool — 2026 Season**  
-Built by [Ahlfeld Solutions](https://github.com/ahlfeldsolutions)
+Built by [Ahlfeld Solutions](https://ahlfeldsolutions.com)
+
+🔗 **Live Demo:** [diamondranks.ahlfeldsolutions.com](https://diamondranks.ahlfeldsolutions.com)
 
 ---
 
