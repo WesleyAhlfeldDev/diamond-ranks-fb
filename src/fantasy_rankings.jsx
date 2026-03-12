@@ -607,6 +607,34 @@ export default function DiamondRanks() {
     setPopup(null);
   };
 
+  // Yahoo export — copy OVR-ranked player names to clipboard for pasting into Yahoo rankings tool
+  const [yahooCopied, setYahooCopied] = useState(false);
+
+  const handleYahooExport = () => {
+    const sorted = [...allBlended].sort((a, b) => b._overall - a._overall);
+    const text = sorted.map(p => p.Name).join('\n');
+    navigator.clipboard.writeText(text).then(() => {
+      setYahooCopied(true);
+      setTimeout(() => setYahooCopied(false), 2000);
+    });
+  };
+
+  const handleYahooCSV = () => {
+    const sorted = [...allBlended].sort((a, b) => b._overall - a._overall);
+    const rows = [['Rank','Name','Team','Position','Role']];
+    sorted.forEach((p, i) => {
+      const pos = p.Pos || p.pos || '';
+      const role = p._role || (p._type === 'hitter' ? 'H' : 'P');
+      rows.push([i + 1, p.Name, p.Team || '', pos, role]);
+    });
+    const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'diamond-ranks-yahoo.csv'; a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const isPitch  = tab === 'SP' || tab === 'RP' || tab === 'Pitchers';
   const isMyTeam = tab === 'My Team';
   const spCount  = pitchers.filter(p => p._role === 'SP').length;
@@ -728,6 +756,18 @@ export default function DiamondRanks() {
                     border: showWeights ? '1px solid #1a6030' : '1px solid #1e3a5f',
                     padding:'8px 14px',fontSize:13}}>
             {showWeights ? '✕ CLOSE' : '⚙ WEIGHTS'}
+          </button>
+          <button className="btn" onClick={handleYahooExport}
+            style={{background: yahooCopied ? '#071a0f' : '#0b1e38',
+                    color: yahooCopied ? '#00e87a' : '#7c4dff',
+                    border: yahooCopied ? '1px solid #1a6030' : '1px solid #3a1a7f',
+                    padding:'8px 14px', fontSize:13, whiteSpace:'nowrap'}}>
+            {yahooCopied ? '✓ COPIED!' : '📋 COPY FOR YAHOO'}
+          </button>
+          <button className="btn" onClick={handleYahooCSV}
+            style={{background:'#0b1e38', color:'#7c4dff', border:'1px solid #3a1a7f',
+                    padding:'8px 14px', fontSize:13, whiteSpace:'nowrap'}}>
+            ⬇ YAHOO CSV
           </button>
         </div>
       </div>
