@@ -517,9 +517,10 @@ export default function DiamondRanks() {
       return next;
     });
   };
-  const [popup, setPopup]   = useState(null);
-  const [sortCol, setSortCol] = useState(null);
-  const [sortDir, setSortDir] = useState('desc');
+  const [popup, setPopup]       = useState(null);
+  const [sortCol, setSortCol]     = useState(null);
+  const [sortDir, setSortDir]     = useState('desc');
+  const [showAvailable, setShowAvailable] = useState(true);
 
 
   // hitters — scored hitter pool (PA ≥ 150 minimum).
@@ -560,6 +561,10 @@ export default function DiamondRanks() {
     const q = search.toLowerCase().trim();
     if (q) pool = pool.filter(p => p.Name?.toLowerCase().includes(q) || p.Team?.toLowerCase().includes(q));
     if (teamFilter) pool = pool.filter(p => p.Team === teamFilter);
+    // Hide drafted players when showAvailable is true (skip My Team / Sleepers tabs)
+    if (showAvailable && tab !== 'My Team' && tab !== 'Sleepers') {
+      pool = pool.filter(p => !drafted[p.Name + '|' + p._type]);
+    }
     // Default sort by score; override with user-selected column
     const getVal = (p, col) => {
       if (!col || col === '_display') return p._display;
@@ -572,7 +577,7 @@ export default function DiamondRanks() {
       return sortDir === 'desc' ? bv - av : av - bv;
     });
     return sorted.map((p, i) => ({ ...p, _posRank: i + 1 }));
-  }, [tab, allBlended, hitters, pitchers, search, teamFilter, league, drafted, sleepers, sortCol, sortDir]);
+  }, [tab, allBlended, hitters, pitchers, search, teamFilter, league, drafted, sleepers, sortCol, sortDir, showAvailable]);
 
   // handleSort — toggles sort direction if clicking the active column,
   // or switches to a new column with a smart default direction.
@@ -650,52 +655,9 @@ export default function DiamondRanks() {
   };
 
   return (
-    <div style={{fontFamily:"'Barlow Condensed',sans-serif",background:'#060d1c',minHeight:'100vh',color:'#dde6f0'}}
-         onClick={(e) => { if (popup && !e.target.closest('.draft-popup')) setPopup(null); }}>
+    <div style={{fontFamily:"'Barlow Condensed',sans-serif",background:'#060d1c',minHeight:'100vh',color:'#dde6f0'}}>
 
-      {/* Floating Draft Popup */}
-      {popup && (
-        <div className="draft-popup fadeIn" style={{
-          position:'fixed', top: popup.y, left: Math.min(popup.x, window.innerWidth - 230),
-          zIndex:999, background:'#0d1e38', border:'1px solid #2a4a7a',
-          borderRadius:10, padding:'14px 16px', boxShadow:'0 8px 32px rgba(0,0,0,.6)',
-          minWidth:210,
-        }}>
-          <div style={{fontSize:12,fontWeight:700,color:'#94a3b8',letterSpacing:'.08em',marginBottom:10}}>
-            DRAFTED BY
-          </div>
-          <div style={{fontSize:13,fontWeight:800,color:'#dde6f0',marginBottom:12,letterSpacing:'.02em'}}>
-            {popup.draftKey.split('|')[0]}
-            <span style={{fontSize:11,fontWeight:600,color:'#4a6a8a',marginLeft:6}}>
-              ({popup.draftKey.split('|')[1] === 'pitcher' ? 'P' : 'HIT'})
-            </span>
-          </div>
-          <div style={{display:'flex',flexDirection:'column',gap:8}}>
-            <button onClick={() => setDraftOwner(popup.draftKey, 'mine')}
-              style={{cursor:'pointer',padding:'9px 14px',borderRadius:6,border:'1px solid #1a6030',
-                background:'#071a0f',color:'#00e87a',fontFamily:"'Barlow Condensed',sans-serif",
-                fontSize:13,fontWeight:700,letterSpacing:'.06em',textAlign:'left',transition:'all .15s'}}
-              onMouseOver={e=>e.target.style.background='#0d3020'}
-              onMouseOut={e=>e.target.style.background='#071a0f'}>
-              ⭐ My Team
-            </button>
-            <button onClick={() => setDraftOwner(popup.draftKey, 'other')}
-              style={{cursor:'pointer',padding:'9px 14px',borderRadius:6,border:'1px solid #6a1a1a',
-                background:'#1a0808',color:'#f87272',fontFamily:"'Barlow Condensed',sans-serif",
-                fontSize:13,fontWeight:700,letterSpacing:'.06em',textAlign:'left',transition:'all .15s'}}
-              onMouseOver={e=>e.target.style.background='#2a1010'}
-              onMouseOut={e=>e.target.style.background='#1a0808'}>
-              ✕ Other Team
-            </button>
-            <button onClick={() => setPopup(null)}
-              style={{cursor:'pointer',padding:'5px 14px',borderRadius:6,border:'none',
-                background:'transparent',color:'#3a5a7a',fontFamily:"'Barlow Condensed',sans-serif",
-                fontSize:12,fontWeight:600,letterSpacing:'.06em',textAlign:'center'}}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
+
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
         *{box-sizing:border-box;margin:0;padding:0}
@@ -800,28 +762,6 @@ export default function DiamondRanks() {
         </div>
       )}
 
-      {/* Controls */}
-      <div style={{background:'#04080f',borderBottom:'1px solid #0d1e32',padding:'10px 24px',display:'flex',gap:20,flexWrap:'wrap',alignItems:'center'}}>
-        <input className="si" placeholder="🔍  Search player or team..." value={search} onChange={e=>setSearch(e.target.value)} />
-        <select value={teamFilter} onChange={e => setTeamFilter(e.target.value)}
-          style={{background:'#04080f',border:'1px solid #1a3050',color: teamFilter ? '#dde6f0' : '#4a6a8a',
-            fontFamily:"'Barlow Condensed',sans-serif",fontSize:14,fontWeight:600,
-            letterSpacing:'.06em',padding:'7px 12px',borderRadius:6,cursor:'pointer',
-            outline:'none',minWidth:110}}>
-          <option value="">ALL TEAMS</option>
-          {['ARI','ATH','ATL','BAL','BOS','CHC','CHW','CIN','CLE','COL','DET','HOU',
-            'KCR','LAA','LAD','MIA','MIL','MIN','NYM','NYY','PHI','PIT','SDP','SEA',
-            'SFG','STL','TBR','TEX','TOR','WSN'].map(t => (
-            <option key={t} value={t}>{t}</option>
-          ))}
-        </select>
-        
-        <div style={{marginLeft:'auto',display:'flex',alignItems:'center',gap:12}}>
-          {tab === 'Overall' && <span style={{fontSize:11,color:'#a78bfa',fontFamily:'IBM Plex Mono',letterSpacing:'.04em'}}>75% stats + 25% ECR</span>}
-          <span style={{fontFamily:'IBM Plex Mono',fontSize:11,color:'#2a4060'}}>{rows.length} PLAYERS</span>
-        </div>
-      </div>
-
       {/* ── Branding Header ── */}
       <div style={{background:'#02060f',borderBottom:'1px solid #0a1628',padding:'12px 24px',display:'flex',alignItems:'center',justifyContent:'space-between'}}>
         <div style={{display:'flex',alignItems:'center',gap:16}}>
@@ -858,8 +798,47 @@ export default function DiamondRanks() {
         </div>
       </div>
 
+      {/* Controls */}
+      <div style={{background:'#04080f',borderBottom:'1px solid #0d1e32',padding:'10px 24px',display:'flex',gap:20,flexWrap:'wrap',alignItems:'center',position:'sticky',top:0,zIndex:50}}>
+        <input className="si" placeholder="🔍  Search player or team..." value={search} onChange={e=>setSearch(e.target.value)} />
+        <select value={teamFilter} onChange={e => setTeamFilter(e.target.value)}
+          style={{background:'#04080f',border:'1px solid #1a3050',color: teamFilter ? '#dde6f0' : '#4a6a8a',
+            fontFamily:"'Barlow Condensed',sans-serif",fontSize:14,fontWeight:600,
+            letterSpacing:'.06em',padding:'7px 12px',borderRadius:6,cursor:'pointer',
+            outline:'none',minWidth:110}}>
+          <option value="">ALL TEAMS</option>
+          {['ARI','ATH','ATL','BAL','BOS','CHC','CHW','CIN','CLE','COL','DET','HOU',
+            'KCR','LAA','LAD','MIA','MIL','MIN','NYM','NYY','PHI','PIT','SDP','SEA',
+            'SFG','STL','TBR','TEX','TOR','WSN'].map(t => (
+            <option key={t} value={t}>{t}</option>
+          ))}
+        </select>
+        
+        <div style={{display:'flex',background:'#04080f',border:'1px solid #1a3050',borderRadius:6,overflow:'hidden'}}>
+          {[['Available','available'],[' All Players','all']].map(([label, val]) => {
+            const active = val === 'available' ? showAvailable : !showAvailable;
+            return (
+              <button key={val} onClick={() => setShowAvailable(val === 'available')}
+                style={{cursor:'pointer',fontFamily:"'Barlow Condensed',sans-serif",fontSize:13,fontWeight:700,
+                  letterSpacing:'.06em',padding:'7px 14px',border:'none',whiteSpace:'nowrap',
+                  background: active ? '#0f2444' : 'transparent',
+                  color: active ? '#5aadff' : '#2a4060',
+                  borderRight: val === 'available' ? '1px solid #1a3050' : 'none',
+                  transition:'all .15s'}}>
+                {label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div style={{marginLeft:'auto',display:'flex',alignItems:'center',gap:12}}>
+          {tab === 'Overall' && <span style={{fontSize:11,color:'#a78bfa',fontFamily:'IBM Plex Mono',letterSpacing:'.04em'}}>75% stats + 25% ECR</span>}
+          <span style={{fontFamily:'IBM Plex Mono',fontSize:11,color:'#2a4060'}}>{rows.length} PLAYERS</span>
+        </div>
+      </div>
+
       {/* Tabs */}
-      <div style={{background:'#04080f',borderBottom:'1px solid #0d1e32',display:'flex',padding:'0 16px',overflowX:'auto',alignItems:'stretch'}}>
+      <div style={{background:'#04080f',borderBottom:'1px solid #0d1e32',display:'flex',padding:'0 16px',overflowX:'auto',alignItems:'stretch',position:'sticky',top:47,zIndex:49}}>
         {TABS.map(t => {
           const isTeamTab    = t === 'My Team';
           const isSleeperTab = t === 'Sleepers';
@@ -1110,20 +1089,62 @@ export default function DiamondRanks() {
                     onMouseEnter={()=>setHov(i)} onMouseLeave={()=>setHov(null)}
                     style={{background:hovered===i?'#0c1e3a':bg,borderBottom:'1px solid #0a1428',transition:'background .1s',
                       opacity: isOther ? 0.45 : 1}}>
-                  {/* Sleeper bookmark + Draft checkbox */}
-                  <td style={{...TD({align:'center'}), width:60, whiteSpace:'nowrap'}}>
+                  {/* Sleeper + Draft buttons */}
+                  <td style={{...TD({align:'center'}), width:72, whiteSpace:'nowrap'}}>
                     <button
                       onClick={() => toggleSleeper(draftKey)}
                       title={sleepers.has(draftKey) ? 'Remove sleeper' : 'Mark as sleeper'}
-                      style={{cursor:'pointer',background:'none',border:'none',padding:'0 4px 0 0',
-                        fontSize:18,lineHeight:1,
+                      style={{cursor:'pointer',background:'none',border:'none',padding:'0 3px 0 0',
+                        fontSize:16,lineHeight:1,
                         filter: sleepers.has(draftKey) ? 'none' : 'grayscale(1)',
                         transition:'all .15s',verticalAlign:'middle'}}>
                       ⚡
                     </button>
-                    <input type="checkbox" checked={isDrafted}
-                      onChange={(e) => handleCheckbox(draftKey, e)}
-                      style={{cursor:'pointer',width:14,height:14,accentColor: isMine ? '#00e87a' : isOther ? '#f87272' : '#5aadff',verticalAlign:'middle'}} />
+                    {isMine ? (
+                      <button
+                        onClick={() => setDrafted(prev => { const n={...prev}; delete n[draftKey]; return n; })}
+                        title="Remove from my team"
+                        style={{cursor:'pointer',fontSize:11,fontWeight:800,letterSpacing:'.05em',
+                          padding:'3px 6px',borderRadius:3,border:'1px solid #1a6030',
+                          background:'#071a0f',color:'#00e87a',
+                          fontFamily:"'Barlow Condensed',sans-serif",verticalAlign:'middle'}}>
+                        ✓
+                      </button>
+                    ) : isOther ? (
+                      <button
+                        onClick={() => setDrafted(prev => { const n={...prev}; delete n[draftKey]; return n; })}
+                        title="Mark as available"
+                        style={{cursor:'pointer',fontSize:11,fontWeight:800,letterSpacing:'.05em',
+                          padding:'3px 6px',borderRadius:3,border:'1px solid #6a1a1a',
+                          background:'#1a0808',color:'#f87272',
+                          fontFamily:"'Barlow Condensed',sans-serif",verticalAlign:'middle'}}>
+                        ✕
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          onClick={() => setDraftOwner(draftKey, 'mine')}
+                          title="Draft to my team"
+                          style={{cursor:'pointer',padding:'4px 7px',borderRadius:3,
+                            border:'1px solid #1e3a5f',background:'#0b1e38',
+                            verticalAlign:'middle',marginRight:3,
+                            display:'inline-flex',alignItems:'center',justifyContent:'center'}}>
+                          <div style={{position:'relative',width:12,height:12}}>
+                            <div style={{position:'absolute',top:'50%',left:0,right:0,height:2,background:'#5aadff',transform:'translateY(-50%)',borderRadius:1}}/>
+                            <div style={{position:'absolute',left:'50%',top:0,bottom:0,width:2,background:'#5aadff',transform:'translateX(-50%)',borderRadius:1}}/>
+                          </div>
+                        </button>
+                        <button
+                          onClick={() => setDraftOwner(draftKey, 'other')}
+                          title="Drafted by another team"
+                          style={{cursor:'pointer',fontSize:13,fontWeight:800,
+                            padding:'2px 6px',borderRadius:3,border:'1px solid #3a1a1a',
+                            background:'#150808',color:'#7a3a3a',lineHeight:1.4,
+                            fontFamily:"'Barlow Condensed',sans-serif",verticalAlign:'middle'}}>
+                          ✕
+                        </button>
+                      </>
+                    )}
                   </td>
                   {/* OVR rank */}
                   <td style={TD({align:'center'})}>
