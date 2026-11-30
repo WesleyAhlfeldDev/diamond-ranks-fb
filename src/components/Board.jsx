@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { CAT_META, ASC_FIRST, activeCats, fmt, signed, hasPos } from '../lib/scoring.js';
-import { tierBreaks, topTierSize } from '../lib/draft.js';
+import { draftPosition, myNextPick, tierBreaks, topTierSize } from '../lib/draft.js';
 import DraftPanel from './DraftPanel.jsx';
 import { ExternalIcon, SearchIcon, StarIcon } from './Icons.jsx';
 
@@ -18,8 +18,8 @@ const TITLES = {
 const savant = p => `https://baseballsavant.mlb.com/savant-player/${p.Name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-')}-${p.MLBAMID}`;
 const roleOf = p => (p._type === 'pitcher' ? p._role : p.Pos || '—');
 
-export default function Board({ view, players, league, draft, points }) {
-  const { drafted, sleepers, mark, unmark, toggleSleeper } = draft;
+export default function Board({ view, players, league, draft, points, source }) {
+  const { drafted, sleepers, unmark, toggleSleeper, announce } = draft;
   const [tab, setTab] = useState('Overall');
   const [search, setSearch] = useState('');
   const [team, setTeam] = useState('');
@@ -33,6 +33,11 @@ export default function Board({ view, players, league, draft, points }) {
   const [status, setStatus] = useState('');
   const searchRef = useRef(null);
   const captionId = useId();
+  const hintId = useId();
+  const mark = (key, owner) => {
+    draft.mark(key, owner);
+    if (search) { setSearch(''); searchRef.current?.focus(); }
+  };
 
   // "/" jumps to search, unless you're already typing somewhere.
   useEffect(() => {
@@ -101,6 +106,7 @@ export default function Board({ view, players, league, draft, points }) {
   const tierLeft = topTierSize(available);
 
   const shown = rows.slice(0, limit);
+  const oneMatch = !!search && rows.length === 1 && !drafted[rows[0]._key];
   const ariaSort = col => (sort.col === col ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined);
   const scoreSort = !sort.col ? 'descending' : undefined;
 
@@ -111,7 +117,7 @@ export default function Board({ view, players, league, draft, points }) {
     try {
       await navigator.clipboard.writeText(exportNames());
       setCopied(true); setTimeout(() => setCopied(false), 2000);
-    } catch { setStatus('Copy failed: your browser blocked the clipboard.'); }
+    } catch { announce('Copy failed: the browser blocked the clipboard. Use Download CSV instead.'); }
   };
   const downloadCsv = () => {
     const lines = [['Rank', 'Name', 'Team', 'Position', 'Role'],
@@ -125,13 +131,15 @@ export default function Board({ view, players, league, draft, points }) {
 
   // act, star, rank, name, team, pos, score (+ position rank, categories, points)
   const colCount = 7 + (showPosRank ? 1 : 0) + cats.length + (points ? 1 : 0);
-  const keyStats = p => {
-    const c = p._type === 'pitcher' ? activeCats(league, true) : activeCats(league, false);
-    return c.slice(0, 4).map(cat => {
+  const ROLE_STATS = { SP: ['K', 'ERA', 'WHIP', 'QS'], RP: ['K', 'ERA', 'WHIP', 'SV+H'] };
+  const statPairs = p => {
+    const c = p._type === 'pitcher' ? ROLE_STATS[p._role] : activeCats(league, false).slice(0, 4);
+    return c.map(cat => {
       const m = CAT_META[cat];
       return `${fmt(m.col === '_svH' ? p._svH : p[m.col], m.dec)} ${cat}`;
-    }).join(' · ');
+    });
   };
+  const keyStats = p => statPairs(p).join(' · ');
 
   return (
     <div className={view === 'board' ? 'board' : 'board board-single'}>
@@ -144,9 +152,9 @@ export default function Board({ view, players, league, draft, points }) {
                 <>Best available: <strong>{best.Name}</strong> ({roleOf(best)}, {best.Team}) <span className="num">{signed(best._overall)}</span>
                   {' '}· {tierLeft === 1 ? 'the last player in his tier' : `${tierLeft} players left in this tier`}</>
               ) : view === 'team' ? (
-                rows.length ? `${rows.length} ${rows.length === 1 ? 'player' : 'players'} drafted. Your roster is on the draft board.` : 'Players you mark as Mine show up here.'
+                rows.length ? `${rows.length} ${rows.length === 1 ? 'player' : 'players'} drafted. Open spots and who's best for them are on the Board, under Your diamond.` : 'Players you mark as Mine show up here.'
               ) : view === 'sleepers' ? (
-                rows.length ? `${rows.length} ${rows.length === 1 ? 'target' : 'targets'}. Sleepers leave this list when they're drafted.` : 'Star a player on the board to keep him here.'
+                rows.length ? `${rows.length} ${rows.length === 1 ? 'target' : 'targets'}. Drafted sleepers stay here, marked Mine or Taken.` : 'Star a player on the board to keep him here.'
               ) : 'Every player has been marked drafted.'}
             </p>
           </div>
@@ -156,6 +164,19 @@ export default function Board({ view, players, league, draft, points }) {
             <button type="button" className="btn" onClick={downloadCsv}>Download CSV</button>
           </div>
         </header>
+
+        {view === 'board' && (() => {
+          const at = draftPosition(draft.pickOrder.length, league.teams);
+          const me = myNextPick(draft.pickOrder.length, league.teams, league.draftSlot, league.snake);
+          return (
+            <button type="button" className={`draft-jump${me?.onClock ? ' on-clock' : ''}`}
+              onClick={() => document.getElementById('draft-panel')?.scrollIntoView({ block: 'start' })}>
+              <span className="num">Pick {at.next}</span>
+              <span>{me ? (me.onClock ? "· You're on the clock" : `· you pick at ${me.overall}, ${me.away} away`) : `· round ${at.round}`}</span>
+              <span className="draft-jump-go">Your diamond</span>
+            </button>
+          );
+        })()}
 
         <div className="filters">
           {view === 'board' && (
@@ -173,7 +194,14 @@ export default function Board({ view, players, league, draft, points }) {
               <span className="sr-only">Search players or teams</span>
               <SearchIcon />
               <input ref={searchRef} type="search" placeholder="Search players or teams" value={search}
-                onChange={e => setSearch(e.target.value)} />
+                aria-describedby={hintId}
+                onChange={e => setSearch(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Escape' && search) { e.preventDefault(); setSearch(''); }
+                  if (e.key === 'Enter' && rows.length === 1 && !drafted[rows[0]._key]) {
+                    e.preventDefault(); mark(rows[0]._key, e.shiftKey ? 'mine' : 'other');
+                  }
+                }} />
               <kbd aria-hidden="true">/</kbd>
             </label>
             <label className="select">
@@ -202,6 +230,11 @@ export default function Board({ view, players, league, draft, points }) {
                 {points && <option value="_pts">Sort: projected points</option>}
               </select>
             </label>
+            <p id={hintId} className={`search-hint${oneMatch ? ' ready' : ''}`}>
+              {oneMatch
+                ? <>Enter marks {rows[0].Name} Taken · Shift+Enter marks Mine</>
+                : 'Search a pick, then press Enter to mark it Taken'}
+            </p>
             <p className="count num">{rows.length.toLocaleString()} {rows.length === 1 ? 'player' : 'players'}</p>
           </div>
         </div>
@@ -223,7 +256,7 @@ export default function Board({ view, players, league, draft, points }) {
                 {showPosRank && <th scope="col" className="num c-rank" title={`Rank among ${tab}`}>{tab}</th>}
                 <th scope="col" className="c-name">Player</th>
                 <th scope="col" className="c-team">Team</th>
-                <th scope="col" className="c-pos">Pos</th>
+                <th scope="col" className="c-pos"><span className="pos-team">Team · </span>Pos</th>
                 {cats.map(c => (
                   <th key={c} scope="col" className="num" aria-sort={ariaSort(CAT_META[c].col)}>
                     <button type="button" onClick={() => sortBy(CAT_META[c].col, c)}>{c}</button>
@@ -249,7 +282,7 @@ export default function Board({ view, players, league, draft, points }) {
                     {tier && (
                       <tr className="tier-row">
                         <th scope="rowgroup" colSpan={colCount}>
-                          Tier {tier.tier} <span className="num">· drop of {tier.drop.toFixed(2)}</span>
+                          Tier {tier.tier} <span className="num" title="How far the score falls from the player above">· score drops {tier.drop.toFixed(2)}</span>
                         </th>
                       </tr>
                     )}
@@ -262,16 +295,16 @@ export default function Board({ view, players, league, draft, points }) {
                           </button>
                         ) : (
                           <span className="row-actions">
+                            <button type="button" className="row-btn taken" onClick={() => mark(p._key, 'other')}
+                              aria-label={`Taken: ${p.Name} went to another team`}>Taken</button>
                             <button type="button" className="row-btn mine" onClick={() => mark(p._key, 'mine')}
-                              aria-label={`Draft ${p.Name} to my team`}>Mine</button>
-                            <button type="button" className="row-btn" onClick={() => mark(p._key, 'other')}
-                              aria-label={`Mark ${p.Name} taken by another team`}>Taken</button>
+                              aria-label={`Mine: draft ${p.Name} to my team`}>Mine</button>
                           </span>
                         )}
                       </td>
                       <td className="c-star">
                         <button type="button" className={`star${sleepers.has(p._key) ? ' on' : ''}`}
-                          aria-pressed={sleepers.has(p._key)} aria-label={`Sleeper: ${p.Name}`}
+                          aria-pressed={sleepers.has(p._key)} aria-label={`Sleeper: ${p.Name}`} title="Sleeper"
                           onClick={() => toggleSleeper(p._key)} disabled={!!status && !sleepers.has(p._key)}>
                           <StarIcon size={16} filled={sleepers.has(p._key)} />
                         </button>
@@ -279,6 +312,7 @@ export default function Board({ view, players, league, draft, points }) {
                       <td className="num c-rank muted">{p._ovr}</td>
                       {showPosRank && <td className="num c-rank">{p._posRank}</td>}
                       <td className="c-name">
+                        <span className="num rank-inline" aria-hidden="true">{p._ovr}</span>
                         {p.MLBAMID ? (
                           <a href={savant(p)} target="_blank" rel="noopener noreferrer" className="player">
                             {p.Name}<span className="sr-only"> on Baseball Savant (opens in a new tab)</span>
@@ -286,14 +320,19 @@ export default function Board({ view, players, league, draft, points }) {
                         ) : <span className="player">{p.Name}</span>}
                         {status === 'mine' && <span className="pill pill-mine">Mine</span>}
                         {status === 'other' && <span className="pill">Taken</span>}
-                        <span className="sub">{p.Team} · {roleOf(p)} · {keyStats(p)}</span>
+                        <span className="sub">
+                          <span>{p.Team} · {roleOf(p)}</span>
+                          {statPairs(p).map(x => <span key={x}> · {x}</span>)}
+                        </span>
                       </td>
                       <td className="c-team muted">{p.Team}</td>
-                      <td className="c-pos muted">{roleOf(p)}</td>
-                      {cats.map(c => {
+                      <td className="c-pos muted"><span className="pos-team">{p.Team} · </span>{roleOf(p)}</td>
+                      {mixed && isPitcher !== pitchView ? (
+                        <td colSpan={cats.length} className="num other-line">{keyStats(p)}</td>
+                      ) : cats.map(c => {
                         const m = CAT_META[c];
-                        const v = mixed && isPitcher !== pitchView ? null : (m.col === '_svH' ? p._svH : p[m.col]);
-                        return <td key={c} className={`num${v == null ? ' muted' : ''}`}>{v == null ? '—' : fmt(v, m.dec)}</td>;
+                        const v = m.col === '_svH' ? p._svH : p[m.col];
+                        return <td key={c} className={`num${v == null || v === '' ? ' muted' : ''}`}>{fmt(v, m.dec)}</td>;
                       })}
                       {points && <td className="num">{p._pts == null ? '—' : p._pts.toFixed(1)}</td>}
                       <td className="num c-score">
@@ -310,7 +349,7 @@ export default function Board({ view, players, league, draft, points }) {
           </table>
           {rows.length === 0 && (
             <p className="empty">
-              {view === 'team' ? 'No one drafted yet. Press Mine on the board when you make a pick.'
+              {view === 'team' ? 'No one drafted yet. Press Mine on the Board when you make a pick.'
                 : view === 'sleepers' ? 'No sleepers yet. Press the star beside a player to add him.'
                   : 'No players match. Clear the search or pick another team.'}
             </p>
@@ -325,7 +364,7 @@ export default function Board({ view, players, league, draft, points }) {
         )}
 
         <footer className="credit">
-          Projections: FanGraphs Steamer 2027, pulled Nov 29, 2026. Names link to Baseball Savant.
+          Projections: {source}. Names link to Baseball Savant.
           {' '}Built by <a href="https://ahlfeldsolutions.com" target="_blank" rel="noopener noreferrer">Ahlfeld Solutions<ExternalIcon /></a>
         </footer>
       </div>

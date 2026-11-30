@@ -149,12 +149,12 @@ diamond-ranks-fb/
 ├── public/
 │   └── favicon.ico               # Neon-green favicon
 ├── scripts/
-│   └── build-data.mjs            # Rebuilds src/data/players.js from FanGraphs CSVs
+│   └── build-data.mjs            # Rebuilds public/players-<year>.json from FanGraphs CSVs
+├── public/players-2027.json      # Generated player data the app loads (don't edit by hand)
 ├── spreadsheets/2027/            # The FanGraphs Steamer exports the data came from
 ├── src/
 │   ├── App.jsx                   # State: league, weights, draft marks, sleepers; hash routes
-│   ├── components/               # Rail, Board, DraftPanel (Your diamond), Settings, Toast
-│   ├── data/players.js           # Generated player data (don't edit by hand)
+│   ├── components/               # Rail, Board, DraftPanel (Your diamond), Settings, Toast, Loading
 │   ├── lib/                      # scoring.js (z-scores), draft.js (roster, tiers), storage hook
 │   ├── styles.css                # All styles; tokens at the top
 │   └── main.jsx                  # Vite entry point

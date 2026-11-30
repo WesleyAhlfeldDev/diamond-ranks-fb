@@ -8,7 +8,12 @@ import './styles.css'
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <App />
-    <Analytics />
-    <SpeedInsights />
+    {/* Vercel serves these scripts only on its own deployments. */}
+    {import.meta.env.PROD && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1' && (
+      <>
+        <Analytics />
+        <SpeedInsights />
+      </>
+    )}
   </StrictMode>
 )

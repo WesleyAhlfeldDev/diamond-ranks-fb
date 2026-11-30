@@ -1,8 +1,10 @@
-// Rebuilds the HITTERS / PITCHERS arrays in
-// src/data/players.js from a season's CSV exports.
+// Rebuilds public/players-<year>.json (the data the app fetches) from a
+// season's CSV exports. The year comes from the folder name.
 //
 //   node scripts/build-data.mjs spreadsheets/2027            # writes the file
 //   node scripts/build-data.mjs spreadsheets/2027 --check    # report only
+//
+// A new season: run it on spreadsheets/<year>, then change SEASON in src/App.jsx.
 //
 // The folder needs the FanGraphs Steamer exports, named as FanGraphs names them:
 //   fangraphs-leaderboard-projections.csv           (hitters, all positions)
@@ -19,7 +21,11 @@ import path from "node:path";
 const [dir, ...flags] = process.argv.slice(2);
 if (!dir) { console.error("usage: node scripts/build-data.mjs <csv folder> [--check]"); process.exit(1); }
 const check = flags.includes("--check");
-const APP = path.resolve(import.meta.dirname, "../src/data/players.js");
+const year = path.basename(path.resolve(dir));
+if (!/^\d{4}$/.test(year)) { console.error(`the folder name must be the season, e.g. spreadsheets/2027 (got "${year}")`); process.exit(1); }
+const OUT = path.resolve(import.meta.dirname, `../public/players-${year}.json`);
+// Last season's file, for positions curated by hand.
+const PREV = [OUT, path.resolve(import.meta.dirname, `../public/players-${+year - 1}.json`)].find(f => fs.existsSync(f));
 
 const MIN_PA = 150, MIN_IP = 20;
 const HIT_COLS = ["Name","Team","G","PA","AB","H","2B","3B","HR","R","RBI","BB","SO","HBP","SB","CS","AVG","OBP","SLG","OPS","wOBA","ISO","BABIP","wRC+","WAR","MLBAMID"];
@@ -51,12 +57,8 @@ const TEAM = { KCR: "KC", SDP: "SD", SFG: "SF", TBR: "TB", WSN: "WSH", CHW: "CWS
 const teamOf = t => TEAM[t] || t;
 
 // ── Existing app data (for hand-curated Pos) ──────────────────────────────────
-const appLines = fs.readFileSync(APP, "utf8").split("\n");
-const lineOf = name => appLines.findIndex(l => l.startsWith(`export const ${name} = [`));
-const hIdx = lineOf("HITTERS"), pIdx = lineOf("PITCHERS");
-if (hIdx < 0 || pIdx < 0) { console.error("could not find the data lines in src/data/players.js"); process.exit(1); }
-const evalArr = l => Function("return " + l.slice(l.indexOf("["), l.lastIndexOf("]") + 1))();
-const oldHitters = evalArr(appLines[hIdx]), oldPitchers = evalArr(appLines[pIdx]);
+const prev = PREV ? JSON.parse(fs.readFileSync(PREV, "utf8")) : { hitters: [], pitchers: [] };
+const oldHitters = prev.hitters, oldPitchers = prev.pitchers;
 const oldPos = new Map(oldHitters.map(p => [String(p.MLBAMID), p.Pos]));
 
 // ── FantasyPros ───────────────────────────────────────────────────────────────
@@ -141,7 +143,10 @@ console.log(`FantasyPros: ${fpFile || "none"}; matched ${hitters.filter(p => p._
 if (hitters.length < 200 || pitchers.length < 300) { console.error("refusing to write: too few players (partial export?)"); process.exit(1); }
 if (check) process.exit(0);
 
-appLines[hIdx] = `export const HITTERS = ${JSON.stringify(hitters)};`;
-appLines[pIdx] = `export const PITCHERS = ${JSON.stringify(pitchers)};`;
-fs.writeFileSync(APP, appLines.join("\n"));
-console.log(`wrote ${path.relative(process.cwd(), APP)}`);
+const pulled = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+fs.writeFileSync(OUT, JSON.stringify({
+  season: +year,
+  source: `FanGraphs Steamer ${year} pre-season projections, pulled ${pulled}`,
+  hitters, pitchers,
+}));
+console.log(`wrote ${path.relative(process.cwd(), OUT)}`);

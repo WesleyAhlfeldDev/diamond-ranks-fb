@@ -7,12 +7,48 @@
     <meta name="theme-color" content="#171719" />
     <meta name="description" content="Fantasy baseball draft board: 2027 Steamer projections ranked by your league settings, with live pick tracking." />
     <title>Diamond Ranks | Ahlfeld Solutions</title>
+    <link rel="canonical" href="https://diamondranks.ahlfeldsolutions.com/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Diamond Ranks" />
+    <meta property="og:title" content="Diamond Ranks: 2027 fantasy baseball draft board" />
+    <meta property="og:description" content="1,128 players from FanGraphs Steamer 2027 projections, ranked for your league. Mark picks as they happen and see who's still on the board." />
+    <meta property="og:url" content="https://diamondranks.ahlfeldsolutions.com/" />
+    <meta property="og:image" content="https://diamondranks.ahlfeldsolutions.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The Diamond Ranks draft board: ranked players beside a baseball diamond of your roster" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- The season's data downloads alongside the app script, not after it. -->
+    <link rel="preload" href="/players-2027.json" as="fetch" crossorigin="anonymous" />
+
+    <!-- Fonts load without blocking the first paint; text shows in the fallback first. -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Public+Sans:wght@400..700&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Public+Sans:wght@400..700&display=swap" /></noscript>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Painted before the app loads (and all that a reader without JavaScript gets).
+         React replaces it on start. -->
+    <div id="root">
+      <div class="shell">
+        <nav class="rail" aria-label="Diamond Ranks"></nav>
+        <main class="main">
+          <div class="board">
+            <div class="board-main">
+              <header class="title-row">
+                <div>
+                  <h1>Draft board</h1>
+                  <p class="subline">2027 fantasy baseball rankings: 1,128 players from FanGraphs Steamer projections, ranked for your league. Mark each pick as Mine or Taken and see who's still on the board.</p>
+                  <noscript><p class="subline">Diamond Ranks needs JavaScript to rank players and track your draft.</p></noscript>
+                </div>
+              </header>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

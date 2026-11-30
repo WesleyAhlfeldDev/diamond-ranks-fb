@@ -1,37 +1,50 @@
 import { useMemo } from 'react';
 import { signed } from '../lib/scoring.js';
-import { bestForOpenSlots, draftPosition, fillRoster } from '../lib/draft.js';
+import { bestForOpenSlots, draftPosition, fillRoster, myNextPick } from '../lib/draft.js';
 
 const lastName = name => {
   const parts = name.replace(/\s+(Jr\.|Sr\.|II|III|IV)$/, '').split(' ');
   return parts[parts.length - 1];
 };
 
-// Positions on the infield diagram (viewBox 300 × 230).
-const INFIELD = {
-  C: [150, 212], '1B': [228, 140], '2B': [190, 96], SS: [110, 96], '3B': [72, 140],
+// The field (viewBox 0 -40 300 290): home 150,200 · 1B 200,150 · 2B 150,100 · 3B 100,150.
+// Every label sits off the base paths: C below home, 1B/3B outside their bags,
+// 2B/SS beyond the infield, the outfield in an arc above. Each spot has a marker
+// that fills in the accent when a pick lands there.
+const SPOTS = {
+  C: { mark: [150, 200], label: [150, 222] },
+  '1B': { mark: [200, 150], label: [246, 146] },
+  '3B': { mark: [100, 150], label: [54, 146] },
+  '2B': { mark: [182, 112], label: [224, 96] },
+  SS: { mark: [118, 112], label: [76, 96] },
 };
+
+function Spot({ label, player, mark, at, anchor = 'middle' }) {
+  return (
+    <g className={player ? 'spot filled' : 'spot'}>
+      <circle cx={mark[0]} cy={mark[1]} r="5" className="spot-mark" />
+      <text x={at[0]} y={at[1]} textAnchor={anchor} className="spot-pos">{label}</text>
+      {player && <text x={at[0]} y={at[1] + 15} textAnchor={anchor} className="spot-name">{lastName(player.Name)}</text>}
+    </g>
+  );
+}
 
 function Diamond({ slots, roster }) {
   const ofCount = Math.min(roster.OF || 0, 5);
-  // Outfield spots spread along an arc.
+  // Outfield spots along an arc behind the infield.
   const of = Array.from({ length: ofCount }, (_, i) => {
     const t = ofCount === 1 ? 0.5 : i / (ofCount - 1);
-    const angle = Math.PI * (0.82 - 0.64 * t);
-    return [150 + Math.cos(angle) * 128, 168 - Math.sin(angle) * 150];
+    const angle = Math.PI * (0.78 - 0.56 * t);
+    const x = 150 + Math.cos(angle) * 115, y = 150 - Math.sin(angle) * 125;
+    return { mark: [x, y], at: [x, y - 26] };
   });
-  const spot = (label, p, [x, y], key) => (
-    <g key={key} className={p ? 'spot filled' : 'spot'}>
-      <text x={x} y={y - 9} textAnchor="middle" className="spot-pos">{label}</text>
-      <text x={x} y={y + 7} textAnchor="middle" className="spot-name">{p ? lastName(p.Name) : 'Open'}</text>
-    </g>
-  );
+  const infield = ['C', '1B', '2B', 'SS', '3B'].filter(s => roster[s] > 0);
   return (
-    <svg viewBox="0 0 300 230" className="diamond" role="img"
-      aria-label={`Infield and outfield: ${['C', '1B', '2B', 'SS', '3B'].map(s => `${s} ${slots[s][0]?.Name || 'open'}`).join(', ')}, outfield ${slots.OF.map(p => p.Name).join(', ') || 'open'}`}>
-      <path d="M150 196 L220 126 L150 56 L80 126 Z" className="field" />
-      {['C', '1B', '2B', 'SS', '3B'].filter(s => roster[s] > 0).map(s => spot(s, slots[s][0], INFIELD[s], s))}
-      {of.map((xy, i) => spot('OF', slots.OF[i], xy, `of${i}`))}
+    <svg viewBox="0 -40 300 290" className="diamond" role="img"
+      aria-label={`Your roster on the field: ${infield.map(s => `${s} ${slots[s][0]?.Name || 'open'}`).join(', ')}, outfield ${slots.OF.map(p => p.Name).join(', ') || 'open'}`}>
+      <path d="M150 200 L200 150 L150 100 L100 150 Z" className="field" />
+      {infield.map(s => <Spot key={s} label={s} player={slots[s][0]} mark={SPOTS[s].mark} at={SPOTS[s].label} />)}
+      {of.map((o, i) => <Spot key={`of${i}`} label="OF" player={slots.OF[i]} mark={o.mark} at={o.at} />)}
     </svg>
   );
 }
@@ -46,10 +59,11 @@ export default function DraftPanel({ players, available, league, draft }) {
   const others = pickOrder.length - mine.length;
   const needs = bestForOpenSlots(available, slots, league.roster);
   const count = s => `${slots[s].length}/${league.roster[s] || 0}`;
+  const me = myNextPick(pickOrder.length, league.teams, league.draftSlot, league.snake);
 
   return (
-    <aside className="panel-col" aria-label="Your draft">
-      <section className="card">
+    <aside className="panel-col" id="draft-panel" aria-label="Your draft">
+      <section className={`card${me?.onClock ? ' on-clock' : ''}`}>
         <h2 className="card-title">Draft</h2>
         <dl className="draft-figs">
           <div><dt>Next pick</dt><dd className="num lead">{pos.next}</dd></div>
@@ -57,6 +71,15 @@ export default function DraftPanel({ players, available, league, draft }) {
           <div><dt>Yours</dt><dd className="num">{mine.length}</dd></div>
           <div><dt>Others</dt><dd className="num">{others}</dd></div>
         </dl>
+        {me ? (
+          <p className="my-turn" role="status">
+            {me.onClock
+              ? <strong>You're on the clock.</strong>
+              : <>You pick at <span className="num">{me.overall}</span>, <span className="num">{me.away}</span> {me.away === 1 ? 'pick' : 'picks'} away.</>}
+          </p>
+        ) : (
+          <p className="my-turn muted">Set your draft slot in <a href="#/settings">Settings</a> to see when you're up.</p>
+        )}
         {last ? (
           <p className="last-pick">
             Last: <strong>{last.Name}</strong> {drafted[last._key] === 'mine' ? '(yours)' : '(taken)'}
@@ -65,17 +88,6 @@ export default function DraftPanel({ players, available, league, draft }) {
         ) : (
           <p className="last-pick muted">No picks yet. Mark each pick as it happens.</p>
         )}
-      </section>
-
-      <section className="card">
-        <h2 className="card-title">Your diamond</h2>
-        <Diamond slots={slots} roster={league.roster} />
-        <ul className="slot-counts num">
-          <li><span>UTIL</span> {count('UTIL')}</li>
-          <li><span>SP</span> {count('SP')}</li>
-          <li><span>RP</span> {count('RP')}</li>
-          <li><span>Bench</span> {bench.length}</li>
-        </ul>
       </section>
 
       <section className="card">
@@ -90,13 +102,24 @@ export default function DraftPanel({ players, available, league, draft }) {
                     <span className="need-name">{player.Name}</span>
                     <span className="num need-score">{signed(player._overall)}</span>
                     <button type="button" className="row-btn mine" onClick={() => mark(player._key, 'mine')}
-                      aria-label={`Draft ${player.Name} to my team`}>Mine</button>
+                      aria-label={`Mine: draft ${player.Name} to my team`}>Mine</button>
                   </>
                 ) : <span className="muted">No one left</span>}
               </li>
             ))}
           </ul>
         ) : <p className="muted">Every roster spot is filled. Picks from here go to your bench.</p>}
+      </section>
+
+      <section className="card">
+        <h2 className="card-title">Your diamond</h2>
+        <Diamond slots={slots} roster={league.roster} />
+        <ul className="slot-counts num">
+          <li><span>UTIL</span> {count('UTIL')}</li>
+          <li><span>SP</span> {count('SP')}</li>
+          <li><span>RP</span> {count('RP')}</li>
+          <li><span>Bench</span> {bench.length}</li>
+        </ul>
       </section>
     </aside>
   );

@@ -66,6 +66,22 @@ Active item = a 1px accent bar on the rail's edge. On phones the rail becomes a 
 - Phone (≤ 720px): rows become two lines (name and score; team, position and key stats), actions on
   the right at 44px.
 
+## The draft loop (after the November review)
+
+- **Taken comes first** on every row (about 9 of 10 marks are Taken); **Mine** is second, outlined
+  in the accent and filling green on hover. 8px apart.
+- **Search a pick, press Enter:** with one match, Enter marks it Taken, Shift+Enter marks it Mine,
+  Esc clears. After any mark from a search, the search clears and keeps focus.
+- **Your draft slot + snake** (Settings) give "You pick at 18, 14 picks away" in the Draft card;
+  on the clock, the card's edge turns accent.
+- Panel order: Draft, **Best at your open spots** (the actionable card), then Your diamond.
+  Empty diamond spots show a hollow marker and the position only.
+- Pitchers in hitting views (and the reverse) show their own line: SP K/ERA/WHIP/QS,
+  RP K/ERA/WHIP/SV+H, in the text face so it fits.
+- Sleepers stay starred when drafted, so every Undo path restores the same state.
+- Data loads from `public/players-<year>.json` (preloaded) and the page paints its frame first.
+  ≤1360px the table compacts (no score bar, team folded into Pos, narrower panel).
+
 ## Settings
 
 Two-column sections (label + description left, panel right): league format and size, roster slots,

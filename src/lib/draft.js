@@ -28,6 +28,19 @@ export function draftPosition(pickCount, teams) {
   return { next, round: Math.floor(pickCount / teams) + 1, inRound: (pickCount % teams) + 1 };
 }
 
+// My next pick, from my draft slot (1-based; 0 = not set). In a snake draft the
+// order reverses every round: slot 3 of 10 picks 3, 18, 23, 38…
+export function myNextPick(pickCount, teams, slot, snake) {
+  if (!slot || slot > teams) return null;
+  const next = pickCount + 1;
+  for (let round = Math.floor(pickCount / teams) + 1; round < 100; round++) {
+    const inRound = snake && round % 2 === 0 ? teams - slot + 1 : slot;
+    const overall = (round - 1) * teams + inRound;
+    if (overall >= next) return { overall, round, away: overall - next, onClock: overall === next };
+  }
+  return null;
+}
+
 // Tier breaks in a score-sorted list. Scores bunch closer together the deeper
 // you go, so a fixed gap only splits the top dozen. A new tier starts where the
 // drop to the next player is at least TIER_K times the usual spacing around it
@@ -57,15 +70,18 @@ export function topTierSize(rows, key = '_overall') {
   return first ?? rows.length;
 }
 
-// Best available player for each roster spot I still need.
+// Best available player for each roster spot I still need. A player named for
+// one spot isn't named again for a later one (an OF isn't also the UTIL pick).
 export function bestForOpenSlots(available, slots, roster) {
   const out = [];
+  const used = new Set();
   for (const s of SLOT_ORDER) {
     const need = (roster[s] || 0) - slots[s].length;
     if (need <= 0) continue;
-    const best = available.find(p =>
+    const best = available.find(p => !used.has(p._key) && (
       s === 'SP' || s === 'RP' ? p._role === s
-        : p._type === 'hitter' && (s === 'UTIL' || posList(p).includes(s)));
+        : p._type === 'hitter' && (s === 'UTIL' || posList(p).includes(s))));
+    if (best) used.add(best._key);
     out.push({ slot: s, need, player: best || null });
   }
   return out;

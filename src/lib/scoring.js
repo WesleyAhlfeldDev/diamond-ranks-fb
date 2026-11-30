@@ -2,8 +2,6 @@
 // multiplier on pitchers so one Overall rank compares everyone.
 // The maths is unchanged from the original single-file app.
 
-import { HITTERS, PITCHERS } from '../data/players.js';
-
 export function calcZScores(values, invert = false) {
   const valid = values.filter(v => v != null && !isNaN(v));
   if (!valid.length) return values.map(() => 0);
@@ -80,9 +78,10 @@ export function blendedScore(player, scale) {
   return player._score * (player._role === 'SP' ? (scale?.sp ?? 1.0) : (scale?.rp ?? 0.55));
 }
 
-export function scoreAll(weights) {
-  const hitters = scoreHitters(HITTERS.filter(p => n(p, 'PA') >= 150), weights.hit);
-  const pitchers = scorePitchers(PITCHERS, weights.sp, weights.rp);
+// data: the season file from public/players-<year>.json ({ hitters, pitchers }).
+export function scoreAll(weights, data) {
+  const hitters = scoreHitters(data.hitters.filter(p => n(p, 'PA') >= 150), weights.hit);
+  const pitchers = scorePitchers(data.pitchers, weights.sp, weights.rp);
   const all = [...hitters, ...pitchers].map(p => ({ ...p, _key: p.Name + '|' + p._type, _overall: blendedScore(p, weights.scale) }));
   all.sort((a, b) => b._overall - a._overall);
   all.forEach((p, i) => { p._ovr = i + 1; });
@@ -128,6 +127,8 @@ export const DEFAULT_WEIGHTS = {
 export const DEFAULT_LEAGUE = {
   format: 'H2H Categories',
   teams: 10,
+  draftSlot: 0, // my pick in round 1; 0 = not set
+  snake: true,
   hitCats: {
     R: true, HR: true, RBI: true, SB: true, OBP: true, wOBA: true,
     AVG: false, H: false, AB: false, '2B': false, '3B': false, BB: false, SO: false, HBP: false, CS: false,

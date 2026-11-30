@@ -76,7 +76,7 @@ export default function Settings({ league, setLeague, weights, setWeights, draft
         </div>
       </header>
 
-      <Section title="League" aside={<p>{league.teams} teams, {league.format}. The team count sets the round and pick on the draft board.</p>}>
+      <Section title="League" aside={<p>{league.teams} teams, {league.format}. The team count and your draft slot set the pick, round and when you're up on the draft board.</p>}>
         <fieldset>
           <legend>Format</legend>
           <div className="choice-row">
@@ -99,6 +99,26 @@ export default function Settings({ league, setLeague, weights, setWeights, draft
             ))}
           </div>
         </fieldset>
+      </Section>
+
+      <Section title="Your draft slot" aside={<p>Where you pick in round 1. With a snake draft the order reverses every round.</p>}>
+        <div className="slot-row">
+          <label className="select">
+            <span>Draft slot</span>
+            <select value={league.draftSlot || 0}
+              onChange={e => setLeague(l => ({ ...l, draftSlot: parseInt(e.target.value, 10) }))}>
+              <option value={0}>Not set</option>
+              {Array.from({ length: league.teams }, (_, i) => i + 1).map(n => (
+                <option key={n} value={n}>Pick {n} of {league.teams}</option>
+              ))}
+            </select>
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={league.snake !== false}
+              onChange={e => setLeague(l => ({ ...l, snake: e.target.checked }))} />
+            <span>Snake draft</span>
+          </label>
+        </div>
       </Section>
 
       <Section title="Roster spots" aside={<p>Used by Your diamond and Best at your open spots. Extra picks go to the bench.</p>}>

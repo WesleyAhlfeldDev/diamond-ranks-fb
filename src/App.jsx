@@ -5,6 +5,7 @@ import Rail from './components/Rail.jsx';
 import Board from './components/Board.jsx';
 import Settings from './components/Settings.jsx';
 import Toast from './components/Toast.jsx';
+import Loading from './components/Loading.jsx';
 
 // Saved league settings may predate newer categories or the roster: merge.
 const reviveLeague = saved => ({
@@ -23,6 +24,25 @@ const reviveWeights = saved => ({
 });
 const toSet = a => new Set(a);
 const fromSet = s => [...s];
+
+// The season's projections live in public/players-<SEASON>.json (written by
+// scripts/build-data.mjs) and are preloaded from index.html.
+export const SEASON = 2027;
+const DATA_URL = `/players-${SEASON}.json`;
+
+function useSeasonData() {
+  const [state, setState] = useState({ data: null, error: null, attempt: 0 });
+  useEffect(() => {
+    let live = true;
+    fetch(DATA_URL)
+      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+      .then(data => { if (live) setState(s => ({ ...s, data, error: null })); })
+      .catch(error => { if (live) setState(s => ({ ...s, error })); });
+    return () => { live = false; };
+  }, [state.attempt]);
+  const retry = () => setState(s => ({ ...s, error: null, attempt: s.attempt + 1 }));
+  return { ...state, retry };
+}
 
 export default function App() {
   const route = useHashRoute();
@@ -43,7 +63,8 @@ export default function App() {
     return [...missing, ...inOrder];
   }, [picks, drafted]);
 
-  const scored = useMemo(() => scoreAll(weights), [weights]);
+  const season = useSeasonData();
+  const scored = useMemo(() => (season.data ? scoreAll(weights, season.data) : []), [weights, season.data]);
   const points = isPointsFormat(league.format);
   const players = useMemo(
     () => scored.map(p => ({ ...p, _pts: points ? projPoints(p, league) : null })),
@@ -58,18 +79,14 @@ export default function App() {
     setPicks(prev => prev.filter(k => k !== key));
   }, [setDrafted, setPicks]);
 
+  // Sleepers stay starred when drafted (the Sleepers view marks them Mine or
+  // Taken), so every undo path puts things back exactly as they were.
   const mark = useCallback((key, owner) => {
-    const wasSleeper = sleepers.has(key);
     setDrafted(prev => ({ ...prev, [key]: owner }));
     setPicks(prev => [...prev.filter(k => k !== key), key]);
-    // A drafted player is no longer a target.
-    if (wasSleeper) setSleepers(prev => { const next = new Set(prev); next.delete(key); return next; });
     const name = byKey.get(key)?.Name || 'Player';
-    announce(`${name} ${owner === 'mine' ? 'added to your team' : 'marked taken'}.`, () => {
-      unmark(key);
-      if (wasSleeper) setSleepers(prev => new Set(prev).add(key));
-    });
-  }, [byKey, sleepers, setDrafted, setPicks, setSleepers, announce, unmark]);
+    announce(`${name} ${owner === 'mine' ? 'added to your team' : 'marked taken'}.`, () => unmark(key));
+  }, [byKey, setDrafted, setPicks, announce, unmark]);
 
   const undoLast = useCallback(() => {
     const key = pickOrder[pickOrder.length - 1];
@@ -82,7 +99,7 @@ export default function App() {
     setSleepers(prev => { const next = new Set(prev); next.has(key) ? next.delete(key) : next.add(key); return next; });
   }, [setSleepers]);
 
-  const draft = { drafted, pickOrder, sleepers, mark, unmark, undoLast, toggleSleeper };
+  const draft = { drafted, pickOrder, sleepers, mark, unmark, undoLast, toggleSleeper, announce };
 
   // Move focus to the new view's heading on route change (not on first load).
   const mainRef = useRef(null);
@@ -107,8 +124,11 @@ export default function App() {
             draftCount={pickOrder.length} sleeperCount={sleepers.size}
             clearDraft={() => { setDrafted({}); setPicks([]); }}
             clearSleepers={() => setSleepers(new Set())} />
+        ) : season.data ? (
+          <Board key={view} view={view} players={players} league={league} draft={draft} points={points}
+            source={season.data.source} />
         ) : (
-          <Board key={view} view={view} players={players} league={league} draft={draft} points={points} />
+          <Loading error={season.error} retry={season.retry} />
         )}
       </main>
       <Toast toast={toast} onClose={closeToast} />

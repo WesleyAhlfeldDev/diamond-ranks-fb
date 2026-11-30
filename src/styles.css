@@ -102,7 +102,7 @@ h1:focus { outline: none; }
 .subline strong { color: var(--text); font-weight: 600; }
 .subline .num { color: var(--text); }
 .title-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.scope { color: var(--muted); text-decoration: none; margin-inline-end: 8px; font-size: var(--fs-small); }
+.scope { color: var(--muted); text-decoration: none; margin-inline-end: 8px; font-size: var(--fs-small); display: inline-flex; align-items: center; min-block-size: var(--control-height); }
 .scope:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 
 .btn {
@@ -112,7 +112,8 @@ h1:focus { outline: none; }
   font-size: var(--fs-small); font-weight: 500; white-space: nowrap;
   transition: border-color .15s, background-color .15s, transform .1s;
 }
-.btn:hover { border-color: #5a5a60; background: var(--raised); }
+/* Hover inverts the control, so it reads as pressable at a glance. */
+.btn:hover:not(:disabled) { border-color: var(--text); background: var(--text); color: var(--ground); }
 .btn:active { transform: scale(.97); }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 .btn.danger { color: var(--negative); border-color: #5a2a34; }
@@ -138,10 +139,18 @@ h1:focus { outline: none; }
   color: var(--muted); font-size: 14px; font-weight: 500; transition: color .15s;
 }
 .tab:hover { color: var(--text); }
-.tab[aria-pressed="true"] { color: var(--text); }
-.tab[aria-pressed="true"]::after {
-  content: ""; position: absolute; inset-inline: 12px; inset-block-end: -1px; block-size: 1px; background: var(--accent);
+/* Hover previews the selection line at low strength; the selected tab keeps it at full. */
+.tab::after, .toggle button::after {
+  content: ""; position: absolute; inset-inline: 12px; inset-block-end: -1px; block-size: 1px;
+  background: var(--accent); opacity: 0; transform: scaleX(.4); transition: opacity .15s, transform .2s;
 }
+.tab:hover::after, .toggle button:hover::after { opacity: .45; transform: none; }
+.tab:hover { background: var(--raised); }
+.toggle button:hover { background: var(--raised); }
+.toggle button { border-radius: 4px; }
+.tab { border-radius: 4px 4px 0 0; }
+.tab[aria-pressed="true"] { color: var(--text); }
+.tab[aria-pressed="true"]::after { opacity: 1; transform: none; }
 
 .filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-block-start: 12px; }
 .search {
@@ -171,10 +180,21 @@ kbd {
 }
 .toggle button:hover { color: var(--text); }
 .toggle button[aria-pressed="true"] { color: var(--text); }
-.toggle button[aria-pressed="true"]::after {
-  content: ""; position: absolute; inset-inline: 10px; inset-block-end: 2px; block-size: 1px; background: var(--accent);
-}
-.count { margin-inline-start: auto; color: var(--muted); font-size: var(--fs-small); }
+.toggle button::after { inset-inline: 10px; inset-block-end: 2px; }
+.toggle button[aria-pressed="true"]::after { opacity: 1; transform: none; }
+.count { color: var(--muted); font-size: var(--fs-small); }
+.search-hint { margin-inline-start: auto; color: var(--muted); font-size: var(--fs-small); }
+.search-hint.ready { color: var(--text); }
+
+/* My turn: the Draft card says when I'm up; on the clock, its top edge turns green. */
+.my-turn { margin-block-start: 12px; font-size: 14px; }
+.my-turn a { color: var(--text); text-underline-offset: 3px; display: inline-block; padding-block: 4px; margin-block: -4px; }
+.card.on-clock { border-color: var(--accent); }
+.card.on-clock .my-turn strong { color: var(--accent); }
+.draft-jump.on-clock { border-color: var(--accent); }
+.slot-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+.slot-row .select { display: grid; gap: 6px; font-size: var(--fs-small); color: var(--muted); }
+.slot-row .select select { color: var(--text); min-inline-size: 160px; }
 
 /* ── Table ─────────────────────────────────────────── */
 .table-wrap {
@@ -198,8 +218,13 @@ kbd {
 .players th[aria-sort] > button::after {
   content: ""; position: absolute; inset-inline: 10px; inset-block-end: -1px; block-size: 1px; background: var(--accent);
 }
-.players th[aria-sort] > button::before { content: "\2193\00a0"; color: var(--muted); }
-.players th[aria-sort="ascending"] > button::before { content: "\2191\00a0"; }
+/* Sort direction: a drawn chevron, not a text glyph. */
+.players th[aria-sort] > button::before {
+  content: ""; display: inline-block; inline-size: 8px; block-size: 8px; margin-inline-end: 5px; vertical-align: 1px;
+  background: var(--muted);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath d='M1 2.5l3 3 3-3' fill='none' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.players th[aria-sort="ascending"] > button::before { transform: rotate(180deg); }
 .players td { border-block-end: 1px solid var(--rule); font-size: var(--fs-body); }
 .players tbody tr:last-child td { border-block-end: 0; }
 .players tbody tr:not(.tier-row):hover td { background: #18171c; }
@@ -212,24 +237,31 @@ kbd {
 .c-name { inline-size: 40%; }
 .c-score { inline-size: 1%; padding-inline-end: 16px !important; }
 
-.row-actions { display: inline-flex; gap: 4px; }
+.row-actions { display: inline-flex; gap: 8px; }
 .row-btn {
   block-size: 26px; padding-inline: 10px; border-radius: var(--radius-control);
   background: transparent; border: 1px solid var(--control); color: var(--muted);
   font-size: var(--fs-small); font-weight: 500; transition: color .15s, border-color .15s, background-color .15s, transform .1s;
 }
-.row-btn:hover { color: var(--text); border-color: #5a5a60; }
+.row-actions .row-btn { min-inline-size: 56px; }
 .row-btn:active { transform: scale(.95); }
-.row-btn.mine { color: var(--text); }
-.row-btn.mine:hover { border-color: var(--accent); }
+/* Taken is the common mark: plain, first, and it inverts on hover. */
+.row-btn.taken { color: var(--text); }
+.row-btn.taken:hover { color: var(--ground); border-color: var(--text); background: var(--text); }
+/* Mine is the rarer, weightier mark: second, outlined in the accent, fills green on hover. */
+.row-btn.mine { color: var(--text); border-color: #2c6b4a; }
+.row-btn.mine:hover { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.row-btn:not(.taken):not(.mine):hover { color: var(--text); border-color: var(--text); background: var(--raised); }
 
 .star { display: grid; place-items: center; inline-size: 30px; block-size: 30px; background: none; border: 0; color: #5d5f66; border-radius: 50%; transition: color .15s; }
-.star:hover:not(:disabled) { color: var(--text); }
+.star:hover:not(:disabled) { color: var(--warning); background: var(--raised); }
 .star.on { color: var(--warning); }
 .star:disabled { opacity: .3; cursor: default; }
 
-.player { color: var(--text); font-weight: 600; font-size: 14px; text-decoration: none; }
-a.player:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--muted); }
+/* Padding widens the hit area to the row's height without moving the text. */
+.player { color: var(--text); font-weight: 600; font-size: 14px; text-decoration: none; display: inline-block; padding-block: 12px; margin-block: -12px; }
+a.player:hover { text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--accent); }
+.rank-inline { display: none; }
 .sub { display: none; }
 .pill {
   display: inline-block; flex: none; margin-inline-start: 8px; padding: 1px 8px; border-radius: var(--radius-control);
@@ -250,9 +282,25 @@ tr.is-other .player { text-decoration: line-through; text-decoration-color: var(
 .tier-row th .num { color: var(--muted); font-weight: 400; }
 
 .empty { padding: 28px 16px; text-align: center; color: var(--muted); font-size: 14px; }
+
+/* A pitcher's own line in a hitting view (and a hitter's in a pitching one). */
+/* max-inline-size: 0 stops the line from widening the columns it spans. */
+.players td.other-line {
+  text-align: start; color: var(--muted); font-size: var(--fs-small); padding-inline-start: 18px;
+  max-inline-size: 0; overflow: hidden; text-overflow: ellipsis;
+  font-family: var(--font) !important; font-variant-numeric: tabular-nums;
+}
+
+/* Draft summary: only where the panel sits below the board. */
+.draft-jump { display: none; }
+
+/* Loading: the final layout with flat bars, no shimmer. */
+.skeleton-row { display: grid; grid-template-columns: 120px 1fr 80px 60px; gap: 24px; align-items: center; block-size: var(--row-height); padding-inline: 16px; border-block-end: 1px solid var(--rule); }
+.skeleton-row span { block-size: 10px; border-radius: 2px; background: var(--raised); }
+.skeleton-row span:nth-child(2) { inline-size: 45%; }
 .more { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-block-start: 12px; font-size: var(--fs-small); }
 .credit { margin-block-start: 28px; color: var(--muted); font-size: var(--fs-small); }
-.credit a { color: var(--text); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+.credit a { color: var(--text); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; min-block-size: 24px; }
 .credit a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* ── Draft panel ───────────────────────────────────── */
@@ -275,10 +323,13 @@ tr.is-other .player { text-decoration: line-through; text-decoration-color: var(
 
 .diamond { display: block; inline-size: 100%; block-size: auto; margin-block: -4px 4px; }
 .diamond .field { fill: none; stroke: var(--control); stroke-width: 1; }
-.spot-pos { font: 500 12.5px var(--font); fill: var(--muted); }
-.spot-name { font: 600 13.5px var(--font); fill: var(--muted); }
+.spot-pos { font: 500 13.5px var(--font); fill: var(--muted); }
+.spot-name { font: 600 14.5px var(--font); fill: var(--muted); }
+.draft-figs dt { white-space: nowrap; }
+.spot-mark { fill: var(--surface); stroke: var(--control); stroke-width: 1.5; }
 .spot.filled .spot-name { fill: var(--text); }
 .spot.filled .spot-pos { fill: var(--accent); }
+.spot.filled .spot-mark { fill: var(--accent); stroke: var(--accent); }
 .slot-counts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding-block-start: 12px; border-block-start: 1px solid var(--rule); font-size: 14px; }
 .slot-counts span { display: block; font: 400 var(--fs-small) var(--font); color: var(--muted); }
 
@@ -358,11 +409,36 @@ input[type="number"]:focus { border-color: var(--accent); outline: none; }
 }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
 
+.pos-team { display: none; }
+
+/* ── Laptop (≤ 1360): compact table so every column fits beside the panel ── */
+@media (max-width: 1360px) {
+  .board { grid-template-columns: minmax(0, 1fr) 272px; }
+  .card { padding: 16px; }
+  .score-bar { display: none; }
+  .draft-figs { grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+  .c-team { display: none; }
+  .pos-team { display: inline; }
+  .players th, .players td { padding-inline: 8px; }
+  .players th > button { padding-inline: 8px; }
+  .row-btn { padding-inline: 8px; }
+  .row-actions { gap: 6px; }
+  .row-actions .row-btn { min-inline-size: 0; }
+}
+
 /* ── Tablet: panel moves under the board ───────────── */
 @media (max-width: 1180px) {
   .board { grid-template-columns: minmax(0, 1fr); }
-  /* The board stays first; the subline already names the best available. */
-  .panel-col { position: static; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  /* The board stays first; the subline names the best available and the
+     summary button jumps to the panel. */
+  .panel-col { position: static; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); max-block-size: none; overflow: visible; scroll-margin-block-start: 16px; }
+  .draft-jump {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; inline-size: 100%; min-block-size: 44px;
+    margin-block-end: 12px; padding: 8px 14px; text-align: start; font-size: 14px; color: var(--text);
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card);
+  }
+  .draft-jump:hover { border-color: var(--control); background: var(--raised); }
+  .draft-jump-go { margin-inline-start: auto; color: var(--accent); font-weight: 500; }
   .set-row { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .weights { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 }
@@ -395,6 +471,8 @@ input[type="number"]:focus { border-color: var(--accent); outline: none; }
   .toggle { order: 3; }
   .count { order: 4; }
   .panel-col { grid-template-columns: minmax(0, 1fr); }
+  .needs li { block-size: auto; min-block-size: 52px; padding-block: 4px; }
+  .needs .row-btn { block-size: 40px; }
   .toasts { inset-inline: 16px; inset-block-end: 76px; }
 }
 
@@ -422,6 +500,9 @@ input[type="number"]:focus { border-color: var(--accent); outline: none; }
   .score-bar { display: none; }
   .player { font-size: 15px; }
   .sub { display: block; margin-block-start: 4px; font-size: 13px; color: var(--muted); line-height: 1.4; }
+  .sub > span { white-space: nowrap; }
+  .rank-inline { display: inline-block; min-inline-size: 2.4em; margin-inline-end: 4px; color: var(--muted); font-size: 13px; }
+  .search-hint { flex-basis: 100%; order: 5; margin-inline-start: 0; }
   .star { inline-size: 44px; block-size: 44px; }
   .row-btn { block-size: 44px; padding-inline: 16px; font-size: 13px; }
   .row-actions { gap: 8px; }
