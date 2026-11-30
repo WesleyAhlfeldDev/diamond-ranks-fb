@@ -176,12 +176,16 @@ export const DEFAULT_LEAGUE = {
 
 export const isPointsFormat = f => f === 'H2H Points' || f === 'Total Points';
 
-export function projPoints(p, league) {
+// Projected fantasy points. In a points league, the checked categories at their
+// point values. In a categories league (allStats), every stat that has a point
+// value in Settings, so the Overall tab can still show a points projection;
+// SV+H is skipped there because SV and HLD already count.
+export function projPoints(p, league, allStats = false) {
   const cats = p._type === 'pitcher' ? league.pitchCats : league.hitCats;
   const pts = p._type === 'pitcher' ? league.pitchPts : league.hitPts;
   let total = 0;
   for (const [cat, on] of Object.entries(cats)) {
-    if (!on || !CAT_META[cat]) continue;
+    if (!CAT_META[cat] || (allStats ? cat === 'SV+H' : !on)) continue;
     const col = CAT_META[cat].col;
     const val = col === '_svH' ? p._svH : parseFloat(p[col]) || 0;
     total += val * (parseFloat(pts[cat]) || 0);

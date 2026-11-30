@@ -89,7 +89,13 @@ export default function App() {
     [value, season.data, season.history, dynasty, horizon, league.twoWay]);
   const points = isPointsFormat(league.format);
   const players = useMemo(
-    () => scored.map(p => ({ ...p, _pts: points ? projPoints(p, league) : null })),
+    () => scored.map(p => {
+      // Points: the league's own scoring in a points league; otherwise every stat
+      // with a point value (shown on the Overall tab). A combined two-way player
+      // earns both lines.
+      const pts = q => projPoints(q, league, !points);
+      return { ...p, _pts: pts(p) + (p._twoWay ? pts(p._twoWay.pitcher) : 0) };
+    }),
     [scored, points, league]);
   const byKey = useMemo(() => new Map(players.map(p => [p._key, p])), [players]);
 

@@ -55,7 +55,11 @@ export default function Board({ view, players, league, draft, points, source }) 
   // Prospects tab: grade, ETA and level instead of 2027 stat columns (a prospect's
   // 2027 line is mostly playing time he won't get).
   const prospectView = view === 'board' && tab === 'Prospects';
-  const cats = prospectView ? [] : activeCats(league, pitchView);
+  // Overall: just rank, player, team/position, projected points and score.
+  // Position, Hitters and Pitchers tabs (and My team / Sleepers) show the stat columns.
+  const overallView = view === 'board' && tab === 'Overall';
+  const cats = prospectView || overallView ? [] : activeCats(league, pitchView);
+  const showPts = points || overallView;
   const mixed = tab === 'Overall' || view !== 'board';
   const showPosRank = view === 'board' && tab !== 'Overall';
 
@@ -139,8 +143,8 @@ export default function Board({ view, players, league, draft, points, source }) 
   // act, star, rank, name, team, pos, score (+ position rank, categories, points)
   const dynasty = draft.dynasty;
   const kept = draft.kept;
-  const showAge = dynasty || prospectView;
-  const colCount = 7 + (showAge ? 1 : 0) + (prospectView ? 3 : 0) + (showPosRank ? 1 : 0) + cats.length + (points ? 1 : 0);
+  const showAge = (dynasty && !overallView) || prospectView;
+  const colCount = (overallView ? 6 : 7) + (showAge ? 1 : 0) + (prospectView ? 3 : 0) + (showPosRank ? 1 : 0) + cats.length + (showPts ? 1 : 0);
   const prospectLine = p => [`FV ${p._prospect.fvText}`, p._prospect.eta ? `ETA ${p._prospect.eta}` : null, p._prospect.level || null].filter(Boolean).join(' · ');
   // Dynasty: the score splits into this season's value and the age adjustment.
   const pts = (z, perZ) => { const v = Math.round(z * perZ); return (v >= 0 ? '+' : '\u2212') + Math.abs(v); };
@@ -263,7 +267,7 @@ export default function Board({ view, players, league, draft, points, source }) 
               }}>
                 <option value="">Sort: score</option>
                 {cats.map(c => <option key={c} value={CAT_META[c].col}>Sort: {c}</option>)}
-                {points && <option value="_pts">Sort: projected points</option>}
+                {showPts && <option value="_pts">Sort: projected points</option>}
                 {prospectView && <option value="_fv">Sort: FV</option>}
                 {prospectView && <option value="_eta">Sort: ETA</option>}
                 {(prospectView || draft.dynasty) && <option value="Age">Sort: age</option>}
@@ -294,8 +298,14 @@ export default function Board({ view, players, league, draft, points, source }) 
                 </th>
                 {showPosRank && <th scope="col" className="num c-rank" title={`Rank among ${tab}`}>{tab}</th>}
                 <th scope="col" className="c-name">Player</th>
-                <th scope="col" className="c-team">Team</th>
-                <th scope="col" className="c-pos"><span className="pos-team">Team · </span>Pos</th>
+                {overallView ? (
+                  <th scope="col" className="c-teampos">Team / Pos</th>
+                ) : (
+                  <>
+                    <th scope="col" className="c-team">Team</th>
+                    <th scope="col" className="c-pos"><span className="pos-team">Team · </span>Pos</th>
+                  </>
+                )}
                 {showAge && (
                   <th scope="col" className="num c-age" aria-sort={ariaSort('Age')}>
                     <button type="button" onClick={() => sortBy('Age', 'age')}>Age</button>
@@ -317,9 +327,9 @@ export default function Board({ view, players, league, draft, points, source }) 
                     <button type="button" onClick={() => sortBy(CAT_META[c].col, c)}>{c}</button>
                   </th>
                 ))}
-                {points && (
+                {showPts && (
                   <th scope="col" className="num" aria-sort={ariaSort('_pts')}>
-                    <button type="button" onClick={() => sortBy('_pts', 'projected points')}>Proj pts</button>
+                    <button type="button" onClick={() => sortBy('_pts', 'projected points')} title={points ? 'Projected fantasy points with your league scoring' : 'Projected fantasy points using the point values in Settings'}>Proj pts</button>
                   </th>
                 )}
                 <th scope="col" className="num c-score" aria-sort={scoreSort}>
@@ -385,8 +395,14 @@ export default function Board({ view, players, league, draft, points, source }) 
                             : statPairs(p).map(x => <Fragment key={x}>{" "}<span>· {x}</span></Fragment>)}
                         </span>
                       </td>
-                      <td className="c-team muted">{p.Team}</td>
-                      <td className="c-pos muted"><span className="pos-team">{p.Team} · </span>{roleOf(p)}</td>
+                      {overallView ? (
+                        <td className="c-teampos muted">{p.Team} · {roleOf(p)}{dynasty && p.Age ? ` · ${p.Age}` : ''}</td>
+                      ) : (
+                        <>
+                          <td className="c-team muted">{p.Team}</td>
+                          <td className="c-pos muted"><span className="pos-team">{p.Team} · </span>{roleOf(p)}</td>
+                        </>
+                      )}
                       {showAge && <td className="num c-age">{p.Age || '—'}</td>}
                       {prospectView && (
                         <>
@@ -402,7 +418,7 @@ export default function Board({ view, players, league, draft, points, source }) 
                         const v = m.col === '_svH' ? p._svH : p[m.col];
                         return <td key={c} className={`num${v == null || v === '' ? ' muted' : ''}`}>{fmt(v, m.dec)}</td>;
                       })}
-                      {points && <td className="num">{p._pts == null ? '—' : p._pts.toFixed(1)}</td>}
+                      {showPts && <td className="num">{p._noProjection || p._pts == null ? '—' : Math.round(p._pts).toLocaleString()}</td>}
                       <td className="num c-score">
                         <span className="score-bar" aria-hidden="true">
                           <span style={{ inlineSize: `${p._points / 10}%` }} />

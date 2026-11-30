@@ -292,7 +292,7 @@ export function scoreBoard(data, history, value, dynasty = null, twoWay = 'separ
       const add = Math.max(0, pit._overall);
       return {
         ...p, Pos: `${p.Pos || 'DH'}/${pit._role}`, _overall: p._overall + add,
-        _twoWay: { hit: p._overall, pitch: pit._overall, counted: add, role: pit._role,
+        _twoWay: { hit: p._overall, pitch: pit._overall, counted: add, role: pit._role, pitcher: pit,
           line: { SO: pit.SO, ERA: pit.ERA, WHIP: pit.WHIP, QS: pit.QS, _svH: pit._svH, IP: pit.IP } },
       };
     }).filter(p => !merged.has(p._key));

@@ -558,3 +558,4 @@ input[type="number"]:focus { border-color: var(--accent); outline: none; }
 
 .season-w { color: var(--text); white-space: nowrap; }
 span:first-child > .season-w { color: var(--accent); }
+.c-teampos { inline-size: 1%; white-space: nowrap; }
