@@ -411,7 +411,7 @@ export default function Board({ view, players, league, draft, points, source }) 
                           <td className="muted">{p._prospect?.level || '—'}</td>
                         </>
                       )}
-                      {mixed && isPitcher !== pitchView ? (
+                      {cats.length > 0 && mixed && isPitcher !== pitchView ? (
                         <td colSpan={cats.length} className="num other-line" title={keyStats(p)}>{keyStats(p)}</td>
                       ) : cats.map(c => {
                         const m = CAT_META[c];
