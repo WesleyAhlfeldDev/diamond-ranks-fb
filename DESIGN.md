@@ -82,6 +82,24 @@ Active item = a 1px accent bar on the rail's edge. On phones the rail becomes a 
 - Data loads from `public/players-<year>.json` (preloaded) and the page paints its frame first.
   ≤1360px the table compacts (no score bar, team folded into Pos, narrower panel).
 
+## Dynasty mode (phase 1, Nov 2026)
+
+- **Draft type** in Settings: Redraft or Dynasty startup. Each type keeps its own draft marks,
+  picks, keepers and sleepers (`diamondRanks_*_2027_dynasty`), so the two never mix.
+- **Dynasty score** = the player's pool score + an age adjustment, before the SP/RP scale:
+  +0.12/yr under 26.5, nothing 26.5–29.5, −0.15/yr over 29.5, capped +1.0 / −1.2
+  (`AGE_CURVE` in `src/lib/scoring.js`). **Horizon** slider scales it: Win now 0×, Balanced 1×,
+  Long term 2×. Age is baseball's convention (age on June 30), from MLB's Stats API by MLBAMID,
+  written into the season file by `scripts/build-data.mjs`.
+- The board becomes **"Dynasty board"**: an Age column (sortable, youngest first), a **Dynasty**
+  score column whose tooltip splits it into this season and the age adjustment, and age in the
+  best-available line and the phone sublines.
+- **Keepers** (Settings, both draft types): paste names for my team and other teams. They leave
+  the board as "Kept" / "Rostered", fill Your diamond first, and don't count as picks. Matching
+  ignores accents, "Jr." and punctuation, and reports names it couldn't find.
+- The table compacts at ≤ 1400px so the extra column fits down to 1200px.
+- Not in phase 1: prospects with no 2027 projection (that's the rookie-draft phase).
+
 ## Settings
 
 Two-column sections (label + description left, panel right): league format and size, roster slots,

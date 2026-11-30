@@ -395,6 +395,23 @@ input[type="number"]:focus { border-color: var(--accent); outline: none; }
 .slider.changed input[type="range"]::-moz-range-thumb { background: var(--accent); }
 .slider input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+.small-note { font-size: var(--fs-small); max-inline-size: 60ch; }
+.keepers { display: grid; gap: 14px; }
+.keepers-lists { display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: column; grid-template-rows: auto auto; gap: 6px 16px; }
+.keepers-lists label { font-size: 14px; font-weight: 500; }
+.keepers textarea {
+  inline-size: 100%; min-block-size: 120px; resize: vertical; padding: 10px 12px;
+  background: var(--raised); border: 1px solid var(--control); border-radius: 6px; color: var(--text); font: 400 13px/1.5 var(--font);
+}
+.keepers textarea:focus { outline: none; border-color: var(--accent); }
+.keepers textarea::placeholder { color: var(--muted); }
+.keepers-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.keepers-result { font-size: 14px; color: var(--muted); }
+.keepers-result strong { color: var(--text); font-weight: 600; }
+.row-link { display: inline-flex; align-items: center; text-decoration: none; }
+.c-age { inline-size: 1%; }
+@media (max-width: 720px) { .keepers-lists { grid-template-columns: 1fr; grid-auto-flow: row; } }
+
 .prose { display: grid; gap: 10px; font-size: 14px; line-height: 1.6; max-inline-size: 68ch; }
 .danger-row { display: flex; flex-wrap: wrap; gap: 10px; }
 
@@ -411,16 +428,16 @@ input[type="number"]:focus { border-color: var(--accent); outline: none; }
 
 .pos-team { display: none; }
 
-/* ── Laptop (≤ 1360): compact table so every column fits beside the panel ── */
-@media (max-width: 1360px) {
+/* ── Laptop (≤ 1400): compact table so every column fits beside the panel ── */
+@media (max-width: 1400px) {
   .board { grid-template-columns: minmax(0, 1fr) 272px; }
   .card { padding: 16px; }
   .score-bar { display: none; }
   .draft-figs { grid-template-columns: 1fr 1fr; gap: 10px 16px; }
   .c-team { display: none; }
   .pos-team { display: inline; }
-  .players th, .players td { padding-inline: 8px; }
-  .players th > button { padding-inline: 8px; }
+  .players th, .players td { padding-inline: 6px; }
+  .players th > button { padding-inline: 6px; }
   .row-btn { padding-inline: 8px; }
   .row-actions { gap: 6px; }
   .row-actions .row-btn { min-inline-size: 0; }

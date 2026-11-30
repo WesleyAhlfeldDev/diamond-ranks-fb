@@ -78,11 +78,32 @@ export function blendedScore(player, scale) {
   return player._score * (player._role === 'SP' ? (scale?.sp ?? 1.0) : (scale?.rp ?? 0.55));
 }
 
+// Dynasty age curve, in score units (the same z-score scale as everything else).
+// Young players gain for the seasons ahead of them, older ones lose for the
+// decline. It is added to a player's own pool score before the SP/RP scale, so
+// relievers aren't over-credited. horizon 0..1 is the "Win now ↔ Long term"
+// slider; 0.5 (the default) applies the curve as written below.
+export const AGE_CURVE = { peakFrom: 26.5, peakTo: 29.5, upPerYear: 0.12, downPerYear: 0.15, max: 1.0, min: -1.2 };
+export function ageAdjust(age, horizon = 0.5) {
+  const a = parseFloat(age);
+  if (!Number.isFinite(a)) return 0;
+  const c = AGE_CURVE;
+  const raw = a < c.peakFrom ? (c.peakFrom - a) * c.upPerYear : a > c.peakTo ? -(a - c.peakTo) * c.downPerYear : 0;
+  return Math.max(c.min, Math.min(c.max, raw)) * horizon * 2;
+}
+
 // data: the season file from public/players-<year>.json ({ hitters, pitchers }).
-export function scoreAll(weights, data) {
+// dynasty: { horizon } to rank for a dynasty startup, or null for redraft.
+export function scoreAll(weights, data, dynasty = null) {
   const hitters = scoreHitters(data.hitters.filter(p => n(p, 'PA') >= 150), weights.hit);
   const pitchers = scorePitchers(data.pitchers, weights.sp, weights.rp);
-  const all = [...hitters, ...pitchers].map(p => ({ ...p, _key: p.Name + '|' + p._type, _overall: blendedScore(p, weights.scale) }));
+  const all = [...hitters, ...pitchers].map(p => {
+    const now = blendedScore(p, weights.scale);
+    if (!dynasty) return { ...p, _key: p.Name + '|' + p._type, _overall: now, _now: now };
+    const adj = ageAdjust(p.Age, dynasty.horizon);
+    const overall = blendedScore({ ...p, _score: p._score + adj }, weights.scale);
+    return { ...p, _key: p.Name + '|' + p._type, _overall: overall, _now: now, _ageAdj: overall - now };
+  });
   all.sort((a, b) => b._overall - a._overall);
   all.forEach((p, i) => { p._ovr = i + 1; });
   return all;
@@ -115,7 +136,7 @@ export const CAT_META = {
   'K%': { col: 'K%', dec: 1 }, 'BB%': { col: 'BB%', dec: 1 }, FIP: { col: 'FIP', dec: 2 },
 };
 // Lower is better: sort these ascending first.
-export const ASC_FIRST = ['ERA', 'WHIP', 'FIP', 'BB/9', 'HR/9', 'BB%'];
+export const ASC_FIRST = ['ERA', 'WHIP', 'FIP', 'BB/9', 'HR/9', 'BB%', 'age'];
 
 export const DEFAULT_WEIGHTS = {
   hit: { wOBA: 0.30, HR: 0.20, R: 0.15, RBI: 0.15, SB: 0.10, OBP: 0.10 },
@@ -129,6 +150,8 @@ export const DEFAULT_LEAGUE = {
   teams: 10,
   draftSlot: 0, // my pick in round 1; 0 = not set
   snake: true,
+  draftType: 'redraft', // 'redraft' | 'dynasty'
+  horizon: 0.5,         // dynasty: 0 = win now, 1 = long term
   hitCats: {
     R: true, HR: true, RBI: true, SB: true, OBP: true, wOBA: true,
     AVG: false, H: false, AB: false, '2B': false, '3B': false, BB: false, SO: false, HBP: false, CS: false,

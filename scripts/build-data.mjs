@@ -133,6 +133,35 @@ const pitchers = need("fangraphs-leaderboard-projections_pitcher.csv")
     return { ...o, Pos: "", _fp: fpFor(o, true) };
   });
 
+// ── Age and debut (MLB Stats API, by MLBAMID) ─────────────────────────────────
+// Dynasty mode needs age; FanGraphs' projections don't carry it. Age is the
+// baseball convention: age on June 30 of the season. If the API can't be
+// reached, last run's values are kept so a refresh never loses them.
+const prevBio = new Map([...oldHitters, ...oldPitchers].map(p => [String(p.MLBAMID), { Born: p.Born, Debut: p.Debut }]));
+const ageOn = (born, y) => {
+  if (!born) return '';
+  const [by, bm, bd] = born.split('-').map(Number);
+  return String(y - by - (bm > 6 || (bm === 6 && bd > 30) ? 1 : 0));
+};
+async function fetchBio(idList) {
+  const out = new Map();
+  for (let i = 0; i < idList.length; i += 150) {
+    const batch = idList.slice(i, i + 150);
+    const res = await fetch(`https://statsapi.mlb.com/api/v1/people?personIds=${batch.join(',')}&fields=people,id,birthDate,mlbDebutDate`);
+    if (!res.ok) throw new Error(`MLB Stats API ${res.status}`);
+    for (const p of (await res.json()).people || []) out.set(String(p.id), { Born: p.birthDate || '', Debut: p.mlbDebutDate || '' });
+  }
+  return out;
+}
+const allIds = [...new Set([...hitters, ...pitchers].map(p => String(p.MLBAMID)).filter(id => /^\d+$/.test(id)))];
+let bio, bioFrom = 'MLB Stats API';
+try { bio = await fetchBio(allIds); }
+catch (e) { bio = prevBio; bioFrom = `previous file (${e.message})`; }
+for (const p of [...hitters, ...pitchers]) {
+  const b = bio.get(String(p.MLBAMID)) || prevBio.get(String(p.MLBAMID)) || {};
+  p.Born = b.Born || ''; p.Debut = b.Debut || ''; p.Age = ageOn(p.Born, +year);
+}
+
 // ── Report ────────────────────────────────────────────────────────────────────
 const ids = a => new Set(a.map(p => String(p.MLBAMID)));
 const diff = (a, b) => [...ids(a)].filter(x => !ids(b).has(x)).length;
@@ -140,6 +169,8 @@ console.log(`hitters  ${hitters.length} (was ${oldHitters.length}; ${diff(hitter
 console.log(`pitchers ${pitchers.length} (was ${oldPitchers.length}; ${diff(pitchers, oldPitchers)} new, ${diff(oldPitchers, pitchers)} gone)  top: ${pitchers.slice(0, 5).map(p => p.Name).join(", ")}`);
 console.log(`Pos from: kept ${posSource.app}, positional CSVs ${posSource.csv}, FantasyPros ${posSource.fp}, unknown→UTIL ${posSource.none}`);
 console.log(`FantasyPros: ${fpFile || "none"}; matched ${hitters.filter(p => p._fp).length} hitters, ${pitchers.filter(p => p._fp).length} pitchers`);
+const noAge = [...hitters, ...pitchers].filter(p => !p.Age);
+console.log(`Age from ${bioFrom}: ${hitters.length + pitchers.length - noAge.length} players, ${noAge.length} without${noAge.length ? ` (${noAge.slice(0, 5).map(p => p.Name).join(', ')}${noAge.length > 5 ? '…' : ''})` : ''}`);
 if (hitters.length < 200 || pitchers.length < 300) { console.error("refusing to write: too few players (partial export?)"); process.exit(1); }
 if (check) process.exit(0);
 

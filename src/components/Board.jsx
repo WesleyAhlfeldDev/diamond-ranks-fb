@@ -11,6 +11,7 @@ const PAGE = 100;
 
 const TITLES = {
   board: 'Draft board',
+  dynasty: 'Dynasty board',
   team: 'My team',
   sleepers: 'Sleepers',
 };
@@ -130,7 +131,11 @@ export default function Board({ view, players, league, draft, points, source }) 
   };
 
   // act, star, rank, name, team, pos, score (+ position rank, categories, points)
-  const colCount = 7 + (showPosRank ? 1 : 0) + cats.length + (points ? 1 : 0);
+  const dynasty = draft.dynasty;
+  const kept = draft.kept;
+  const colCount = 7 + (dynasty ? 1 : 0) + (showPosRank ? 1 : 0) + cats.length + (points ? 1 : 0);
+  // Dynasty: the score splits into this season's value and the age adjustment.
+  const scoreTitle = p => (dynasty ? `This season ${signed(p._now)}, age ${p.Age || '?'} adjustment ${signed(p._ageAdj)}` : undefined);
   const ROLE_STATS = { SP: ['K', 'ERA', 'WHIP', 'QS'], RP: ['K', 'ERA', 'WHIP', 'SV+H'] };
   const statPairs = p => {
     const c = p._type === 'pitcher' ? ROLE_STATS[p._role] : activeCats(league, false).slice(0, 4);
@@ -146,10 +151,10 @@ export default function Board({ view, players, league, draft, points, source }) 
       <div className="board-main">
         <header className="title-row">
           <div>
-            <h1 tabIndex={-1}>{TITLES[view]}</h1>
+            <h1 tabIndex={-1}>{TITLES[view === 'board' && draft.dynasty ? 'dynasty' : view]}</h1>
             <p className="subline">
               {view === 'board' && best ? (
-                <>Best available: <strong>{best.Name}</strong> ({roleOf(best)}, {best.Team}) <span className="num">{signed(best._overall)}</span>
+                <>Best available: <strong>{best.Name}</strong> ({roleOf(best)}, {best.Team}{dynasty && best.Age ? `, age ${best.Age}` : ''}) <span className="num">{signed(best._overall)}</span>
                   {' '}· {tierLeft === 1 ? 'the last player in his tier' : `${tierLeft} players left in this tier`}</>
               ) : view === 'team' ? (
                 rows.length ? `${rows.length} ${rows.length === 1 ? 'player' : 'players'} drafted. Open spots and who's best for them are on the Board, under Your diamond.` : 'Players you mark as Mine show up here.'
@@ -159,7 +164,7 @@ export default function Board({ view, players, league, draft, points, source }) 
             </p>
           </div>
           <div className="title-actions">
-            <a className="scope" href="#/settings">{league.teams}-team {league.format}</a>
+            <a className="scope" href="#/settings">{draft.dynasty ? 'Dynasty startup · ' : ''}{league.teams}-team {league.format}</a>
             <button type="button" className="btn" onClick={copy} aria-live="polite">{copied ? 'Copied' : 'Copy for Yahoo'}</button>
             <button type="button" className="btn" onClick={downloadCsv}>Download CSV</button>
           </div>
@@ -244,7 +249,7 @@ export default function Board({ view, players, league, draft, points, source }) 
         <div className="table-wrap" role="region" aria-labelledby={captionId} tabIndex={0}>
           <table className="players">
             <caption id={captionId} className="sr-only">
-              {TITLES[view]}{view === 'board' ? `, ${tab}` : ''}, ranked by score
+              {TITLES[view === 'board' && draft.dynasty ? 'dynasty' : view]}{view === 'board' ? `, ${tab}` : ''}, ranked by {draft.dynasty ? 'dynasty score' : 'score'}
             </caption>
             <thead>
               <tr>
@@ -257,6 +262,11 @@ export default function Board({ view, players, league, draft, points, source }) 
                 <th scope="col" className="c-name">Player</th>
                 <th scope="col" className="c-team">Team</th>
                 <th scope="col" className="c-pos"><span className="pos-team">Team · </span>Pos</th>
+                {dynasty && (
+                  <th scope="col" className="num c-age" aria-sort={ariaSort('Age')}>
+                    <button type="button" onClick={() => sortBy('Age', 'age')}>Age</button>
+                  </th>
+                )}
                 {cats.map(c => (
                   <th key={c} scope="col" className="num" aria-sort={ariaSort(CAT_META[c].col)}>
                     <button type="button" onClick={() => sortBy(CAT_META[c].col, c)}>{c}</button>
@@ -268,7 +278,7 @@ export default function Board({ view, players, league, draft, points, source }) 
                   </th>
                 )}
                 <th scope="col" className="num c-score" aria-sort={scoreSort}>
-                  <button type="button" onClick={resetSort}>Score</button>
+                  <button type="button" onClick={resetSort} title={dynasty ? 'This season plus an age adjustment' : undefined}>{dynasty ? 'Dynasty' : 'Score'}</button>
                 </th>
               </tr>
             </thead>
@@ -288,7 +298,9 @@ export default function Board({ view, players, league, draft, points, source }) 
                     )}
                     <tr className={status ? `is-${status}` : undefined}>
                       <td className="c-act">
-                        {status ? (
+                        {kept[p._key] && !draft.picked[p._key] ? (
+                          <a className="row-btn row-link" href="#/settings" aria-label={`${p.Name} is a keeper; edit keepers in Settings`}>Keeper</a>
+                        ) : status ? (
                           <button type="button" className="row-btn" onClick={() => unmark(p._key)}
                             aria-label={`Undo: put ${p.Name} back on the board`}>
                             Undo
@@ -318,17 +330,18 @@ export default function Board({ view, players, league, draft, points, source }) 
                             {p.Name}<span className="sr-only"> on Baseball Savant (opens in a new tab)</span>
                           </a>
                         ) : <span className="player">{p.Name}</span>}
-                        {status === 'mine' && <span className="pill pill-mine">Mine</span>}
-                        {status === 'other' && <span className="pill">Taken</span>}
+                        {status === 'mine' && <span className="pill pill-mine">{kept[p._key] && !draft.picked[p._key] ? 'Kept' : 'Mine'}</span>}
+                        {status === 'other' && <span className="pill">{kept[p._key] && !draft.picked[p._key] ? 'Rostered' : 'Taken'}</span>}
                         <span className="sub">
-                          <span>{p.Team} · {roleOf(p)}</span>
+                          <span>{p.Team} · {roleOf(p)}{dynasty && p.Age ? ` · age ${p.Age}` : ''}</span>
                           {statPairs(p).map(x => <span key={x}> · {x}</span>)}
                         </span>
                       </td>
                       <td className="c-team muted">{p.Team}</td>
                       <td className="c-pos muted"><span className="pos-team">{p.Team} · </span>{roleOf(p)}</td>
+                      {dynasty && <td className="num c-age">{p.Age || '—'}</td>}
                       {mixed && isPitcher !== pitchView ? (
-                        <td colSpan={cats.length} className="num other-line">{keyStats(p)}</td>
+                        <td colSpan={cats.length} className="num other-line" title={keyStats(p)}>{keyStats(p)}</td>
                       ) : cats.map(c => {
                         const m = CAT_META[c];
                         const v = m.col === '_svH' ? p._svH : p[m.col];
@@ -339,7 +352,8 @@ export default function Board({ view, players, league, draft, points, source }) 
                         <span className="score-bar" aria-hidden="true">
                           <span style={{ inlineSize: `${Math.max(0, Math.min(100, (p._overall / 3) * 100))}%` }} />
                         </span>
-                        <span className="score">{signed(p._overall)}</span>
+                        <span className="score" title={scoreTitle(p)}>{signed(p._overall)}</span>
+                        {dynasty && <span className="sr-only">, {scoreTitle(p)}</span>}
                       </td>
                     </tr>
                   </Fragment>

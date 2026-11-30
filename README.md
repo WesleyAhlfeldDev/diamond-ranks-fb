@@ -87,6 +87,14 @@ Two export tools for importing your rankings into Yahoo Fantasy:
 - **📋 COPY FOR YAHOO** — copies all player names in OVR rank order to clipboard (one per line) for Yahoo's Custom Player Rankings tool. Flashes ✓ COPIED! on success.
 - **⬇ YAHOO CSV** — downloads `diamond-ranks-yahoo.csv` with Rank, Name, Team, Position, and Role columns.
 
+### 🧬 Dynasty Mode
+Settings → Draft type → **Dynasty startup** turns the board into a dynasty board:
+
+- **Dynasty score** = this season's score plus an age adjustment (+0.12 per year under 26.5, −0.15 per year over 29.5, capped). The **Horizon** slider runs from Win now (no adjustment) to Long term (double).
+- **Age column** (age on June 30, from MLB's player records), sortable youngest first.
+- **Keepers**: paste the players already on rosters; they leave the board, fill your diamond and don't count as picks.
+- Dynasty and redraft keep separate draft marks, keepers and sleepers in the browser.
+
 ---
 
 ## Data Sources

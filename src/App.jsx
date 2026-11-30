@@ -50,10 +50,16 @@ export default function App() {
 
   const [league, setLeague] = usePersistent('diamondRanks_league', DEFAULT_LEAGUE, { revive: reviveLeague });
   const [weights, setWeights] = usePersistent('diamondRanks_weights', DEFAULT_WEIGHTS, { revive: reviveWeights });
-  // Draft state is per season. drafted: key → 'mine' | 'other'; picks: keys in the order marked.
-  const [drafted, setDrafted] = usePersistent('diamondRanks_drafted_2027', {});
-  const [picks, setPicks] = usePersistent('diamondRanks_picks_2027', []);
-  const [sleepers, setSleepers] = usePersistent('diamondRanks_sleepers_2027', new Set(), { revive: toSet, serialize: fromSet });
+  // Draft state is per season and per draft type, so a dynasty startup never
+  // mixes with a redraft. drafted: key → 'mine' | 'other' (picks made here);
+  // picks: keys in the order marked; rostered: keepers already on a team
+  // before the draft (key → 'mine' | 'other'), entered in Settings.
+  const dynasty = league.draftType === 'dynasty';
+  const suffix = `_${SEASON}${dynasty ? '_dynasty' : ''}`;
+  const [drafted, setDrafted] = usePersistent(`diamondRanks_drafted${suffix}`, {});
+  const [picks, setPicks] = usePersistent(`diamondRanks_picks${suffix}`, []);
+  const [rostered, setRostered] = usePersistent(`diamondRanks_rostered${suffix}`, {});
+  const [sleepers, setSleepers] = usePersistent(`diamondRanks_sleepers${suffix}`, new Set(), { revive: toSet, serialize: fromSet });
   const [toast, setToast] = useState(null);
 
   // Keep the pick order in step with the drafted map (older saves have no order).
@@ -64,7 +70,10 @@ export default function App() {
   }, [picks, drafted]);
 
   const season = useSeasonData();
-  const scored = useMemo(() => (season.data ? scoreAll(weights, season.data) : []), [weights, season.data]);
+  const horizon = league.horizon ?? 0.5;
+  const scored = useMemo(
+    () => (season.data ? scoreAll(weights, season.data, dynasty ? { horizon } : null) : []),
+    [weights, season.data, dynasty, horizon]);
   const points = isPointsFormat(league.format);
   const players = useMemo(
     () => scored.map(p => ({ ...p, _pts: points ? projPoints(p, league) : null })),
@@ -99,7 +108,9 @@ export default function App() {
     setSleepers(prev => { const next = new Set(prev); next.has(key) ? next.delete(key) : next.add(key); return next; });
   }, [setSleepers]);
 
-  const draft = { drafted, pickOrder, sleepers, mark, unmark, undoLast, toggleSleeper, announce };
+  // Everyone off the board: keepers first, then picks made here.
+  const status = useMemo(() => ({ ...rostered, ...drafted }), [rostered, drafted]);
+  const draft = { drafted: status, picked: drafted, kept: rostered, pickOrder, sleepers, mark, unmark, undoLast, toggleSleeper, announce, dynasty };
 
   // Move focus to the new view's heading on route change (not on first load).
   const mainRef = useRef(null);
@@ -109,7 +120,8 @@ export default function App() {
     mainRef.current?.querySelector('h1')?.focus();
   }, [view]);
 
-  const myCount = Object.values(drafted).filter(v => v === 'mine').length;
+  // People, not rows: a two-way player (Ohtani) counts once.
+  const myCount = new Set(Object.keys(status).filter(k => status[k] === 'mine').map(k => k.split('|')[0])).size;
 
   return (
     <div className="shell">
@@ -121,6 +133,7 @@ export default function App() {
       <main id="main" ref={mainRef} className="main">
         {view === 'settings' ? (
           <Settings league={league} setLeague={setLeague} weights={weights} setWeights={setWeights}
+            players={players} rostered={rostered} setRostered={setRostered}
             draftCount={pickOrder.length} sleeperCount={sleepers.size}
             clearDraft={() => { setDrafted({}); setPicks([]); }}
             clearSleepers={() => setSleepers(new Set())} />

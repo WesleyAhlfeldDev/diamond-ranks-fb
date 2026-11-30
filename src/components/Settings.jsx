@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { DEFAULT_LEAGUE, DEFAULT_WEIGHTS, isPointsFormat } from '../lib/scoring.js';
 import { SLOT_ORDER } from '../lib/draft.js';
+import Keepers from './Keepers.jsx';
 
 const FORMATS = ['H2H Categories', 'H2H Points', 'Rotisserie', 'Total Points'];
 const SIZES = [8, 10, 12, 14, 16];
@@ -61,7 +62,10 @@ function CatGrid({ group, ptsGroup, league, setLeague, points }) {
   );
 }
 
-export default function Settings({ league, setLeague, weights, setWeights, draftCount, sleeperCount, clearDraft, clearSleepers }) {
+export default function Settings({ league, setLeague, weights, setWeights, draftCount, sleeperCount, clearDraft, clearSleepers, players, rostered, setRostered }) {
+  const dynasty = league.draftType === 'dynasty';
+  const horizon = league.horizon ?? 0.5;
+  const horizonText = v => (v <= 0.15 ? 'Win now' : v >= 0.85 ? 'Long term' : v < 0.4 ? 'Lean now' : v > 0.6 ? 'Lean long term' : 'Balanced');
   const points = isPointsFormat(league.format);
   const setW = (g, k, v) => setWeights(w => ({ ...w, [g]: { ...w[g], [k]: v } }));
   const on = g => Object.entries(league[g]).filter(([, v]) => v).map(([k]) => k);
@@ -75,6 +79,36 @@ export default function Settings({ league, setLeague, weights, setWeights, draft
           <p className="subline">Set these to match your league. Every change re-ranks the board and is saved in this browser.</p>
         </div>
       </header>
+
+      <Section title="Draft type" aside={<p>Redraft ranks this season only. A dynasty startup also weighs age: younger players gain, older ones lose. Each type keeps its own draft marks, keepers and sleepers.</p>}>
+        <fieldset>
+          <legend>Type</legend>
+          <div className="choice-row">
+            {[['redraft', 'Redraft'], ['dynasty', 'Dynasty startup']].map(([v, label]) => (
+              <label key={v} className="choice">
+                <input type="radio" name="draftType" checked={(league.draftType || 'redraft') === v}
+                  onChange={() => setLeague(l => ({ ...l, draftType: v }))} />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        {dynasty && (
+          <>
+            <Slider label="Horizon" value={horizon} min={0} max={1} step={0.05}
+              format={horizonText} isDefault={horizon === 0.5}
+              onChange={v => setLeague(l => ({ ...l, horizon: v }))} />
+            <p className="muted small-note">
+              At Balanced, a 22-year-old gains about +0.5 and a 34-year-old loses about −0.7 against this season's score.
+              Long term doubles that; Win now turns it off.
+            </p>
+          </>
+        )}
+      </Section>
+
+      <Section title="Keepers" aside={<p>Players already on rosters before this draft ({dynasty ? 'dynasty' : 'redraft'} keepers). They leave the board and fill your diamond, but don't count as picks. Paste names from your league site.</p>}>
+        <Keepers key={league.draftType || 'redraft'} players={players} rostered={rostered} setRostered={setRostered} />
+      </Section>
 
       <Section title="League" aside={<p>{league.teams} teams, {league.format}. The team count and your draft slot set the pick, round and when you're up on the draft board.</p>}>
         <fieldset>
@@ -180,10 +214,11 @@ export default function Settings({ league, setLeague, weights, setWeights, draft
           <p>Each player's score is a weighted sum of z-scores: how many standard deviations his projection sits above or below the average player in his pool. Hitters, starting pitchers (5+ projected starts) and relievers are three separate pools.</p>
           <p>For the Overall rank, pitcher scores are multiplied by the SP and RP scales above (relievers 0.55× by default, since they help fewer categories). Scores come from the Steamer projections only; there is no expert-ranking blend.</p>
           <p>Steamer doesn't project xwOBA, so wOBA stands in for it. A tier break on the board marks a score drop at least three times the usual gap between players at that depth, so tiers stay meaningful deep into the draft.</p>
+          <p>Dynasty score: the same score plus an age adjustment, using age on June 30 (baseball's convention, from MLB's player records). Below 26.5 a player gains 0.12 per year; from 26.5 to 29.5 nothing changes; above 29.5 he loses 0.15 per year, capped at +1.0 and −1.2. The Horizon slider scales all of it: Balanced applies it as written, Long term doubles it, Win now turns it off. It's a simple curve, not a prospect model: players without a 2027 projection aren't on the board.</p>
         </div>
       </Section>
 
-      <Section title="Draft data" aside={<p>Clears this browser's 2027 draft marks or sleepers. Settings and weights stay.</p>}>
+      <Section title="Draft data" aside={<p>Clears this browser's 2027 {dynasty ? 'dynasty' : 'redraft'} draft marks or sleepers. The other draft type, settings and weights stay.</p>}>
         <div className="danger-row">
           <button type="button" className="btn danger" disabled={!draftCount}
             onClick={() => window.confirm(`Clear all ${draftCount} draft marks? This can't be undone.`) && clearDraft()}>

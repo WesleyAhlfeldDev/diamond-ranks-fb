@@ -50,13 +50,17 @@ function Diamond({ slots, roster }) {
 }
 
 export default function DraftPanel({ players, available, league, draft }) {
-  const { drafted, pickOrder, mark, undoLast } = draft;
+  const { drafted, kept, pickOrder, mark, undoLast } = draft;
   const byKey = useMemo(() => new Map(players.map(p => [p._key, p])), [players]);
-  const mine = pickOrder.filter(k => drafted[k] === 'mine').map(k => byKey.get(k)).filter(Boolean);
+  // My keepers fill the roster first, then my picks in the order I made them.
+  const keptMine = Object.keys(kept).filter(k => kept[k] === 'mine').map(k => byKey.get(k)).filter(Boolean);
+  const pickedMine = pickOrder.filter(k => drafted[k] === 'mine').map(k => byKey.get(k)).filter(Boolean);
+  const mine = [...keptMine, ...pickedMine];
   const { slots, bench } = fillRoster(mine, league.roster);
+  // The pick number counts picks made at the draft, not keepers.
   const pos = draftPosition(pickOrder.length, league.teams);
   const last = byKey.get(pickOrder[pickOrder.length - 1]);
-  const others = pickOrder.length - mine.length;
+  const others = pickOrder.length - pickedMine.length;
   const needs = bestForOpenSlots(available, slots, league.roster);
   const count = s => `${slots[s].length}/${league.roster[s] || 0}`;
   const me = myNextPick(pickOrder.length, league.teams, league.draftSlot, league.snake);
@@ -68,7 +72,7 @@ export default function DraftPanel({ players, available, league, draft }) {
         <dl className="draft-figs">
           <div><dt>Next pick</dt><dd className="num lead">{pos.next}</dd></div>
           <div><dt>Round</dt><dd className="num">{pos.round} <span className="muted">pick {pos.inRound}/{league.teams}</span></dd></div>
-          <div><dt>Yours</dt><dd className="num">{mine.length}</dd></div>
+          <div><dt>Yours</dt><dd className="num">{pickedMine.length}{keptMine.length > 0 && <span className="muted"> +{new Set(keptMine.map(p => p.Name)).size} kept</span>}</dd></div>
           <div><dt>Others</dt><dd className="num">{others}</dd></div>
         </dl>
         {me ? (
@@ -99,7 +103,7 @@ export default function DraftPanel({ players, available, league, draft }) {
                 <span className="need-slot">{slot}{need > 1 && <span className="muted num"> ×{need}</span>}</span>
                 {player ? (
                   <>
-                    <span className="need-name">{player.Name}</span>
+                    <span className="need-name" title={player.Name}>{player.Name}</span>
                     <span className="num need-score">{signed(player._overall)}</span>
                     <button type="button" className="row-btn mine" onClick={() => mark(player._key, 'mine')}
                       aria-label={`Mine: draft ${player.Name} to my team`}>Mine</button>
