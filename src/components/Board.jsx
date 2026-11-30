@@ -152,6 +152,7 @@ export default function Board({ view, players, league, draft, points, source }) 
   const prospectLine = p => [`FV ${p._prospect.fvText}`, p._prospect.eta ? `ETA ${p._prospect.eta}` : null, p._prospect.level || null].filter(Boolean).join(' · ');
   // Dynasty: the score splits into this season's value and the age adjustment.
   const pts = (z, perZ) => { const v = Math.round(z * perZ); return (v >= 0 ? '+' : '\u2212') + Math.abs(v); };
+  const repl = p => (p._repl == null ? '' : `, measured against the ${p._replRank}th-best ${p._type === 'pitcher' ? (p._role === 'SP' ? 'starter' : 'reliever') : 'hitter'} (replacement level) ${pts(p._repl, p._perZ)}`);
   const scoreTitle = p => {
     const k = p._perZ;
     if (p._twoWay) {
@@ -164,10 +165,10 @@ export default function Board({ view, players, league, draft, points, source }) 
       : `${t._seasons} ${t._seasons === 1 ? 'season' : 'seasons'}, ${Math.round(t._pt).toLocaleString()} ${unit}`;
     const minors = t?._minorsPt ? `, ${Math.round(t._minorsPt).toLocaleString()} ${unit} in the minors` : '';
     if (dynasty && p._isProspect) {
-      return `${p._points}: average player ${p._base}, prospect scored as a full-timer: ${p._noProjection ? "no 2027 projection" : `projection ${pts(p._proj, k)}`}, track record ${pts(p._hist, k)} (${record}${minors}), `
+      return `${p._points}: average player ${p._base}${repl(p)}, prospect scored as a full-timer: ${p._noProjection ? "no 2027 projection" : `projection ${pts(p._proj, k)}`}, track record ${pts(p._hist, k)} (${record}${minors}), `
         + `FV ${p._prospect.fvText} ${pts(p._fvPart, k)}, ETA ${p._prospect.eta || '?'} ${pts(p._etaPart, k)}, age ${p.Age || '?'} ${pts(p._ageAdj, k)}`;
     }
-    return `${p._points}: average player ${p._base}, projection ${pts(p._proj, k)}, track record ${pts(p._hist, k)} (${record}${minors})`
+    return `${p._points}: average player ${p._base}${repl(p)}, projection ${pts(p._proj, k)}, track record ${pts(p._hist, k)} (${record}${minors})`
       + (p._isProspect ? ', 2027 playing time only; switch to Dynasty to value his future' : '')
       + (dynasty ? `, age ${p.Age || '?'} adjustment ${pts(p._ageAdj, k)}` : '');
   };

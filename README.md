@@ -139,7 +139,16 @@ Research-backed (default)  56% projection / 44% track record for hitters; speed 
 Projections only           the original weights (wOBA 30 · HR 20 · R 15 · RBI 15 · SB 10 · OBP 10, …)
 Track record only          past seasons only
 ```
-Pitcher scores are then multiplied by the SP scale (1.0×) and RP scale (0.55×) for the unified Overall rank. In dynasty mode an age adjustment is added before that scale.
+Pitcher scores are then multiplied by the SP scale (0.75×) and RP scale (0.3×) for the unified Overall rank, for injury risk and year-to-year swings (relievers also help fewer categories). In dynasty mode an age adjustment is added before that scale.
+
+### Replacement level
+Each player is then measured against the last starter at his spot in your league: teams × roster spots, so the 100th hitter, 50th SP and 30th RP in a 10-team league. Changing teams or roster spots in Settings moves it.
+
+### Calibration (Nov 30, 2026)
+The pitcher scales and the prospect ETA discount (0.15 per year) were set by checking the boards against draft markets and HarryKnowsBall's crowd-sourced dynasty values: about 9 SP in the redraft top 25 and 17 in the top 50, the first reliever in the 30s, and 15 SP and one RP in the dynasty top 50 (HarryKnowsBall: 15 and 1). A saved value model still on the old defaults (1.0 / 0.55, ETA 0.2) moves to the new ones; sliders someone moved are kept.
+
+### Prospects
+A prospect is a player graded on FanGraphs' The Board who is still a rookie: under 150 career MLB PA or 50 IP. That covers top prospects Steamer expects to play a lot in 2027 (Kade Anderson, Walker Jenkins), who used to be scored as weak regulars. In dynasty, a token Steamer line (under 100 PA / 20 IP, usually a teenager projected for 1 PA) counts as no projection: he's valued on FV, his minor-league record and age.
 
 ---
 

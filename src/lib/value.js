@@ -96,8 +96,11 @@ export const DEFAULT_VALUE = {
   hit: { ...PRESETS.research.hit },
   sp: { ...PRESETS.research.sp },
   rp: { ...PRESETS.research.rp },
-  scale: { sp: 1.0, rp: 0.55 },
-  prospects: { fvWeight: 0.4, etaDiscount: 0.2 },
+  // Pitchers get hurt more and swing more year to year, and fantasy markets price
+  // that in. Calibrated (Nov 2026) so the board holds about 16 SP in the redraft
+  // top 50 and the first reliever around pick 30, close to draft markets.
+  scale: { sp: 0.75, rp: 0.3 },
+  prospects: { fvWeight: 0.4, etaDiscount: 0.15 },
 };
 
 // Which preset the current weights match, or 'custom'.
@@ -190,19 +193,33 @@ function scorePool(pool, group, weights, seasons, history, lines = pool, ref = p
 }
 
 // ── Prospects ────────────────────────────────────────────────────────────────
-// A prospect is a player FanGraphs grades on The Board who isn't yet an
-// established MLB player (under 150 projected PA / 20 IP).
+// A prospect is a player FanGraphs grades on The Board who is still a rookie
+// (isProspect below).
 // • Redraft: scored on his real 2027 projection, small playing time and all, so
 //   he ranks where his 2027 contribution puts him.
 // • Dynasty: scored on a full-time line (Steamer's rates over 600 PA, 170 IP as
 //   a starter, 65 IP in relief), blended with his Future Value grade, minus a
 //   discount for each season until his ETA. The Horizon slider scales the
 //   discount, as it does the age curve.
-export const PROSPECT_DEFAULTS = { fvWeight: 0.4, etaDiscount: 0.2 };
+export const PROSPECT_DEFAULTS = { fvWeight: 0.4, etaDiscount: 0.15 };
+// Defaults before the Nov 2026 recalibration: a saved model still on them moves to the new ones.
+export const OLD_DEFAULTS = { scale: { sp: 1.0, rp: 0.55 }, prospects: { fvWeight: 0.4, etaDiscount: 0.2 } };
 const FULL_TIME = { hitter: 600, SP: 170, RP: 65 };
+// Below this projected playing time a prospect's Steamer line is too thin to scale up.
+const THIN_LINE = { hitter: 100, pitcher: 20 };
 const HIT_COUNTING = ['G', 'PA', 'AB', 'H', '2B', '3B', 'HR', 'R', 'RBI', 'BB', 'SO', 'HBP', 'SB', 'CS', 'WAR'];
 const PIT_COUNTING = ['W', 'L', 'G', 'GS', 'IP', 'H', 'ER', 'HR', 'BB', 'SO', 'HBP', 'QS', 'SV', 'HLD', 'BS', 'WAR'];
-export const isProspect = p => !!p._prospect && (p._type === 'pitcher' ? n(p, 'IP') < 20 : n(p, 'PA') < 150);
+// Prospect = graded on The Board and still a rookie: under 150 career MLB plate
+// appearances (about MLB's 130 at-bats) or 50 innings, from the Savant seasons
+// in the history file. A projected 2027 role doesn't matter: a top prospect
+// Steamer expects to play half the season is still valued as a prospect.
+export function isProspect(p, history) {
+  if (!p._prospect) return false;
+  const rows = history?.[p._type === 'pitcher' ? 'pitchers' : 'hitters']?.[String(p.MLBAMID)];
+  if (!history) return p._type === 'pitcher' ? n(p, 'IP') < 20 : n(p, 'PA') < 150; // no history file: projected time
+  const career = Object.values(rows || {}).reduce((a, r) => a + ((p._type === 'pitcher' ? r.ip : r.pa) || 0), 0);
+  return career < (p._type === 'pitcher' ? 50 : 150);
+}
 // FV 50 (an average regular) sits at the pool average; each 10 FV is about 1 SD.
 export const fvZ = fv => (Number.isFinite(fv) ? (fv - 50) / 10 : 0);
 function fullTimeLine(p) {
@@ -218,7 +235,8 @@ function fullTimeLine(p) {
 
 // The whole board. value: the Settings value model; dynasty: { horizon } or null;
 // twoWay: 'separate' (a hitter row and a pitcher row) or 'combined' (one player).
-export function scoreBoard(data, history, value, dynasty = null, twoWay = 'separate') {
+// league: { teams, roster } for replacement level (see below); null skips it.
+export function scoreBoard(data, history, value, dynasty = null, twoWay = 'separate', league = null) {
   const seasons = history ? value.seasons : 0;
   const pros = { ...PROSPECT_DEFAULTS, ...(value.prospects || {}) };
   const year = data.season || 2027;
@@ -238,7 +256,7 @@ export function scoreBoard(data, history, value, dynasty = null, twoWay = 'separ
   ];
   const all = [];
   for (const [pool, group, weights] of pools) {
-    const prospect = pool.map(isProspect);
+    const prospect = pool.map(p => isProspect(p, history));
     const ref = prospect.map(x => !x);
     const lines = dynasty ? pool.map((p, i) => (prospect[i] ? fullTimeLine(p) : p)) : pool;
     const scored = scorePool(pool, group, weights, seasons, history, lines, ref);
@@ -251,15 +269,18 @@ export function scoreBoard(data, history, value, dynasty = null, twoWay = 'separ
         const w = pros.fvWeight;
         const fvScore = fvZ(p._prospect.fv);
         let stat = s.score;
-        if (p._noProjection) {
-          // No Steamer line: the stat side is his track record alone (minor
+        // A token Steamer line (a teenager projected for 1 PA) blown up to 600
+        // PA is noise, so it counts as no projection.
+        const thin = p._noProjection || n(p, p._type === 'hitter' ? 'PA' : 'IP') < THIN_LINE[p._type === 'hitter' ? 'hitter' : 'pitcher'];
+        if (thin) {
+          // No usable Steamer line: the stat side is his track record alone (minor
           // leagues), or his FV when he hasn't played in the window either.
           const played = (s.track._pt || 0) + (s.track._minorsPt || 0) > 0;
           stat = played && s.histShare > 0 ? s.histPart / s.histShare : fvScore;
           projPart = 0;
           histPart = played && s.histShare > 0 ? stat : 0;
         }
-        fvPart = w * fvScore + (p._noProjection && !histPart ? (1 - w) * fvScore : 0);
+        fvPart = w * fvScore + (thin && !histPart ? (1 - w) * fvScore : 0);
         etaPart = -pros.etaDiscount * dynasty.horizon * 2 * Math.max(0, (p._prospect.eta || year) - year);
         score = (1 - w) * stat + w * fvScore + etaPart;
         projPart *= 1 - w; histPart *= 1 - w;
@@ -275,6 +296,28 @@ export function scoreBoard(data, history, value, dynasty = null, twoWay = 'separ
         _proj: projPart * scale, _hist: histPart * scale, _track: s.track,
       });
     });
+  }
+
+  // Replacement level. A pool's z-scores say how a player compares with the
+  // average player in his own pool, but leagues start far more hitters than
+  // pitchers: a 10-team league fills about 100 hitter spots, 50 SP and 30 RP.
+  // So each player is measured against the last starter in his pool (the
+  // Nth best, N = teams × roster spots): what you'd get off waivers instead.
+  // Without this, the 50th SP looks as good as the 100th hitter and pitchers
+  // crowd the top of the board.
+  if (league) {
+    const t = league.teams || 10, r = league.roster || {};
+    const need = {
+      hitters: Object.entries(r).filter(([k]) => k !== 'SP' && k !== 'RP').reduce((a, [, v]) => a + (v || 0), 0),
+      SP: r.SP || 0, RP: r.RP || 0,
+    };
+    const poolOf = p => (p._type === 'pitcher' ? p._role : 'hitters');
+    for (const k of Object.keys(need)) {
+      const vals = all.filter(p => poolOf(p) === k).map(p => p._overall).sort((a, b) => b - a);
+      const at = Math.min(vals.length, Math.max(t, t * need[k])) - 1;
+      const repl = vals[at] ?? 0;
+      for (const p of all) if (poolOf(p) === k) { p._overall -= repl; p._repl = -repl; p._replRank = at + 1; }
+    }
   }
 
   // Two-way players as one: hitter value plus pitcher value (a pitcher line that

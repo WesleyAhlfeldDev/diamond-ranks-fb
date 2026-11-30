@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_LEAGUE, isPointsFormat, projPoints } from './lib/scoring.js';
-import { DEFAULT_VALUE, PROSPECT_DEFAULTS, scoreBoard } from './lib/value.js';
+import { DEFAULT_VALUE, OLD_DEFAULTS, PROSPECT_DEFAULTS, scoreBoard } from './lib/value.js';
 import { usePersistent, useHashRoute } from './lib/usePersistent.js';
 import Rail from './components/Rail.jsx';
 import Board from './components/Board.jsx';
@@ -17,6 +17,7 @@ const reviveLeague = saved => ({
   pitchPts: { ...DEFAULT_LEAGUE.pitchPts, ...(saved.pitchPts || {}) },
   roster: { ...DEFAULT_LEAGUE.roster, ...(saved.roster || {}) },
 });
+const same = (a, b) => !!a && Object.keys(b).every(k => a[k] === b[k]);
 // The value model: chosen stats with weights per pool, seasons back, SP/RP scale.
 // A saved pool replaces the default whole (removing a stat must stick).
 const reviveValue = saved => ({
@@ -25,8 +26,9 @@ const reviveValue = saved => ({
   hit: saved.hit || DEFAULT_VALUE.hit,
   sp: saved.sp || DEFAULT_VALUE.sp,
   rp: saved.rp || DEFAULT_VALUE.rp,
-  scale: { ...DEFAULT_VALUE.scale, ...(saved.scale || {}) },
-  prospects: { ...PROSPECT_DEFAULTS, ...(saved.prospects || {}) },
+  // Still on the old defaults (never moved the sliders): take the recalibrated ones.
+  scale: same(saved.scale, OLD_DEFAULTS.scale) ? DEFAULT_VALUE.scale : { ...DEFAULT_VALUE.scale, ...(saved.scale || {}) },
+  prospects: same(saved.prospects, OLD_DEFAULTS.prospects) ? PROSPECT_DEFAULTS : { ...PROSPECT_DEFAULTS, ...(saved.prospects || {}) },
 });
 const toSet = a => new Set(a);
 const fromSet = s => [...s];
@@ -85,8 +87,8 @@ export default function App() {
   const season = useSeasonData();
   const horizon = league.horizon ?? 0.5;
   const scored = useMemo(
-    () => (season.data ? scoreBoard(season.data, season.history, value, dynasty ? { horizon } : null, league.twoWay) : []),
-    [value, season.data, season.history, dynasty, horizon, league.twoWay]);
+    () => (season.data ? scoreBoard(season.data, season.history, value, dynasty ? { horizon } : null, league.twoWay, { teams: league.teams, roster: league.roster }) : []),
+    [value, season.data, season.history, dynasty, horizon, league.twoWay, league.teams, league.roster]);
   const points = isPointsFormat(league.format);
   const players = useMemo(
     () => scored.map(p => {
