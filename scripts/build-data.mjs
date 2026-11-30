@@ -227,12 +227,42 @@ for (const p of [...hitters, ...pitchers]) {
   p.Born = b.Born || ''; p.Debut = b.Debut || ''; p.Age = ageOn(p.Born, +year);
 }
 
+// ── Outfield spots (LF / CF / RF) ─────────────────────────────────────────────
+// For leagues that split the outfield. of-games.json (scripts/fetch-of-games.mjs)
+// holds MLB games at each spot over the last two seasons. The usual league rule:
+// 10+ games there last season. Someone hurt or up late last season uses both
+// seasons; if no spot reaches 10, he gets the one he played most. A prospect with
+// no MLB outfield games gets The Board's position; with nothing at all, all three.
+// A major leaguer with no outfield games (Ohtani, a 1B/OF by hand) keeps plain OF:
+// he fills an any-OF spot, not LF, CF or RF.
+const OF_SPOTS = ['LF', 'CF', 'RF'];
+const ofFile = path.join(dir, 'of-games.json');
+const ofGames = fs.existsSync(ofFile) ? JSON.parse(fs.readFileSync(ofFile, 'utf8')) : {};
+const ofFrom = { last: 0, both: 0, most: 0, board: 0, all: 0, none: 0 };
+for (const p of hitters) {
+  if (!/(^|\/)OF($|\/)/.test(p.Pos)) continue;
+  const g = ofGames[String(p.MLBAMID)] || {};
+  const last = g[+year - 1] || {}, prev2 = g[+year - 2] || {};
+  const both = Object.fromEntries(OF_SPOTS.map(s => [s, (last[s] || 0) + (prev2[s] || 0)]));
+  let spots = OF_SPOTS.filter(s => (last[s] || 0) >= 10), from = 'last';
+  if (!spots.length) { spots = OF_SPOTS.filter(s => both[s] >= 10); from = 'both'; }
+  if (!spots.length && Math.max(...Object.values(both)) > 0) {
+    spots = [OF_SPOTS.reduce((a, b) => (both[b] > both[a] ? b : a))]; from = 'most';
+  }
+  if (!spots.length && OF_SPOTS.includes(p._prospect?.pos)) { spots = [p._prospect.pos]; from = 'board'; }
+  if (!spots.length && p.Debut) { ofFrom.none++; continue; }
+  if (!spots.length) { spots = OF_SPOTS; from = 'all'; }
+  p.OFPos = spots.join('/');
+  ofFrom[from]++;
+}
+
 // ── Report ────────────────────────────────────────────────────────────────────
 const ids = a => new Set(a.map(p => String(p.MLBAMID)));
 const diff = (a, b) => [...ids(a)].filter(x => !ids(b).has(x)).length;
 console.log(`hitters  ${hitters.length} (was ${oldHitters.length}; ${diff(hitters, oldHitters)} new, ${diff(oldHitters, hitters)} gone)  top: ${hitters.slice(0, 5).map(p => p.Name).join(", ")}`);
 console.log(`pitchers ${pitchers.length} (was ${oldPitchers.length}; ${diff(pitchers, oldPitchers)} new, ${diff(oldPitchers, pitchers)} gone)  top: ${pitchers.slice(0, 5).map(p => p.Name).join(", ")}`);
 console.log(`Pos from: kept ${posSource.app}, positional CSVs ${posSource.csv}, FantasyPros ${posSource.fp}, unknown→UTIL ${posSource.none}`);
+console.log(`Outfield spots: ${JSON.stringify(ofFrom)} (10+ games last season / both seasons / most games / The Board / unknown, all three / major leaguer with none, plain OF)`);
 console.log(`FantasyPros: ${fpFile || "none"}; matched ${hitters.filter(p => p._fp).length} hitters, ${pitchers.filter(p => p._fp).length} pitchers`);
 console.log(`Prospects: ${prospectCount.added} added, ${prospectCount.attached} already on the board, ${prospectCount.noProjection} without a Steamer line (dynasty only), ${prospectCount.unmatched.length} not found in MLB search${prospectCount.unmatched.length ? ` (${prospectCount.unmatched.slice(0, 6).join(", ")}${prospectCount.unmatched.length > 6 ? "…" : ""})` : ""}`);
 const noAge = [...hitters, ...pitchers].filter(p => !p.Age);

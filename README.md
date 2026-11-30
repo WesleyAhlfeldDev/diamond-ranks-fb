@@ -184,6 +184,7 @@ diamond-ranks-fb/
 ```
 
 To refresh projections: put new FanGraphs exports in `spreadsheets/2027/` and run
+`node scripts/fetch-of-games.mjs spreadsheets/2027` (LF/CF/RF games for the split-outfield setting), then
 `node scripts/build-data.mjs spreadsheets/2027` (add `--check` for a dry run). Then refresh the
 track record with `node scripts/build-history.mjs 2027` (pulls 2022–2026 from Baseball Savant and the
 minor leagues from MLB's Stats API).

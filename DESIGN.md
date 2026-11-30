@@ -153,6 +153,10 @@ hitting and pitching categories (with point values in points leagues), scoring w
 rankings work, and draft data (clear draft / clear sleepers, last, in the negative colour, confirmed).
 Every control saves itself to the browser.
 
+**Outfield** (off by default): list outfielders as OF, or as LF / CF / RF. On, the OF tab becomes
+LF, CF and RF tabs, the roster gains one spot at each (an "OF (any)" count stays for leagues that
+have both), and the diamond labels its outfield spots.
+
 ## Rules kept
 
 No gradients, glows, shadows on resting cards, emoji, icons in tinted squares, uppercase tracked

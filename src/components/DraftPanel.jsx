@@ -29,21 +29,24 @@ function Spot({ label, player, mark, at, anchor = 'middle' }) {
 }
 
 function Diamond({ slots, roster }) {
-  const ofCount = Math.min(roster.OF || 0, 5);
-  // Outfield spots along an arc behind the infield.
-  const of = Array.from({ length: ofCount }, (_, i) => {
+  // Outfield spots along an arc behind the infield, left to right: LF, any-OF
+  // spots and CF in the middle, RF on the right.
+  const take = s => Array.from({ length: roster[s] || 0 }, (_, i) => ({ label: s, player: slots[s][i] }));
+  const ofSpots = [...take('LF'), ...take('OF'), ...take('CF'), ...take('RF')].slice(0, 5);
+  const ofCount = ofSpots.length;
+  const of = ofSpots.map((o, i) => {
     const t = ofCount === 1 ? 0.5 : i / (ofCount - 1);
     const angle = Math.PI * (0.78 - 0.56 * t);
     const x = 150 + Math.cos(angle) * 115, y = 150 - Math.sin(angle) * 125;
-    return { mark: [x, y], at: [x, y - 26] };
+    return { ...o, mark: [x, y], at: [x, y - 26] };
   });
   const infield = ['C', '1B', '2B', 'SS', '3B'].filter(s => roster[s] > 0);
   return (
     <svg viewBox="0 -40 300 290" className="diamond" role="img"
-      aria-label={`Your roster on the field: ${infield.map(s => `${s} ${slots[s][0]?.Name || 'open'}`).join(', ')}, outfield ${slots.OF.map(p => p.Name).join(', ') || 'open'}`}>
+      aria-label={`Your roster on the field: ${infield.map(s => `${s} ${slots[s][0]?.Name || 'open'}`).join(', ')}, outfield ${ofSpots.filter(o => o.player).map(o => `${o.label} ${o.player.Name}`).join(', ') || 'open'}`}>
       <path d="M150 200 L200 150 L150 100 L100 150 Z" className="field" />
       {infield.map(s => <Spot key={s} label={s} player={slots[s][0]} mark={SPOTS[s].mark} at={SPOTS[s].label} />)}
-      {of.map((o, i) => <Spot key={`of${i}`} label="OF" player={slots.OF[i]} mark={o.mark} at={o.at} />)}
+      {of.map((o, i) => <Spot key={`of${i}`} label={o.label} player={o.player} mark={o.mark} at={o.at} />)}
     </svg>
   );
 }

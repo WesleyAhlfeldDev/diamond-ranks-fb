@@ -20,7 +20,11 @@ export function n(p, key, fallback = 0) {
   return isNaN(v) ? fallback : v;
 }
 
-export const posList = p => (p.Pos || '').toUpperCase().split(/[/,\s]+/).map(s => s.trim()).filter(Boolean);
+// LF, CF and RF (a split outfield) still count as OF, for an OF roster spot.
+export const posList = p => {
+  const list = (p.Pos || '').toUpperCase().split(/[/,\s]+/).map(s => s.trim()).filter(Boolean);
+  return list.some(s => s === 'LF' || s === 'CF' || s === 'RF') && !list.includes('OF') ? [...list, 'OF'] : list;
+};
 
 // Does a hitter qualify for a position tab? UTIL = every hitter.
 export function hasPos(player, tab) {
@@ -171,7 +175,8 @@ export const DEFAULT_LEAGUE = {
     K: 1, ERA: 0, WHIP: 0, QS: 5, 'SV+H': 5, SV: 5, HLD: 3, W: 5, IP: 1, BB: -1, H: -1, ER: -1, HR: -2, HBP: -1, BS: -3,
     'K/9': 0, 'BB/9': 0, 'K/BB': 0, 'HR/9': 0, 'K%': 0, 'BB%': 0, AVG: 0, BABIP: 0, FIP: 0, WAR: 5,
   },
-  roster: { C: 1, '1B': 1, '2B': 1, '3B': 1, SS: 1, OF: 3, UTIL: 2, SP: 5, RP: 3 },
+  roster: { C: 1, '1B': 1, '2B': 1, '3B': 1, SS: 1, LF: 0, CF: 0, RF: 0, OF: 3, UTIL: 2, SP: 5, RP: 3 },
+  splitOF: false, // list outfielders as LF / CF / RF instead of OF
 };
 
 export const isPointsFormat = f => f === 'H2H Points' || f === 'Total Points';

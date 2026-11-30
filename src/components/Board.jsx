@@ -221,7 +221,7 @@ export default function Board({ view, players, league, draft, points, source }) 
         <div className="filters">
           {view === 'board' && (
             <div className="tabs" role="group" aria-label="Position">
-              {TABS.map(t => (
+              {(league.splitOF ? TABS.flatMap(t => (t === 'OF' ? ['LF', 'CF', 'RF'] : [t])) : TABS).map(t => (
                 <button key={t} type="button" aria-pressed={tab === t} className="tab"
                   onClick={() => {
                     setTab(t);

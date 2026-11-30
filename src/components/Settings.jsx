@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { DEFAULT_LEAGUE, isPointsFormat } from '../lib/scoring.js';
 import ValueModel from './ValueModel.jsx';
 import { PROSPECT_DEFAULTS } from '../lib/value.js';
-import { SLOT_ORDER } from '../lib/draft.js';
+import { OF_SPOTS, SLOT_ORDER } from '../lib/draft.js';
 import Keepers from './Keepers.jsx';
 
 const FORMATS = ['H2H Categories', 'H2H Points', 'Rotisserie', 'Total Points'];
@@ -185,13 +185,41 @@ export default function Settings({ league, setLeague, value, setValue, historyIn
         </div>
       </Section>
 
+      <Section title="Outfield" aside={<p>Most leagues have one OF group. Some fill a left, center and right fielder.</p>}>
+        <fieldset className="choice-set">
+          <legend>List outfielders as</legend>
+          <div className="choice-row">
+            {[[false, 'OF'], [true, 'LF, CF and RF']].map(([v, label]) => (
+              <label key={label} className="choice">
+                <input type="radio" name="splitOF" checked={!!league.splitOF === v}
+                  onChange={() => setLeague(l => {
+                    const r = l.roster;
+                    const spots = OF_SPOTS.reduce((s, k) => s + (r[k] || 0), 0);
+                    // Turning it on swaps three OF spots for one at each position; off folds them back.
+                    const roster = v
+                      ? (spots ? r : { ...r, LF: 1, CF: 1, RF: 1, OF: Math.max(0, (r.OF || 0) - 3) })
+                      : { ...r, LF: 0, CF: 0, RF: 0, OF: (r.OF || 0) + spots };
+                    return { ...l, splitOF: v, roster };
+                  })} />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <p className="muted small-note">
+          {league.splitOF
+            ? 'Each outfielder is listed at the spots where he played 10+ MLB games last season (both of the last two if he was hurt or came up late; else where he played most). Prospects use their FanGraphs position. The OF tab becomes LF, CF and RF, and any OF roster spots below take an outfielder of any kind.'
+            : 'All outfielders are listed as OF, with one OF tab.'}
+        </p>
+      </Section>
+
       <Section title="Roster spots" aside={<p>Used by Your diamond and Best at your open spots. Extra picks go to the bench.</p>}>
         <ul className="roster-grid">
-          {SLOT_ORDER.map(s => (
+          {SLOT_ORDER.filter(s => league.splitOF || !OF_SPOTS.includes(s)).map(s => (
             <li key={s}>
               <label>
-                <span>{s}</span>
-                <input type="number" min="0" max="10" inputMode="numeric" className="num" value={league.roster[s]}
+                <span>{s === 'OF' && league.splitOF ? 'OF (any)' : s}</span>
+                <input type="number" min="0" max="10" inputMode="numeric" className="num" value={league.roster[s] || 0}
                   onChange={e => setLeague(l => ({ ...l, roster: { ...l.roster, [s]: Math.max(0, Math.min(10, parseInt(e.target.value, 10) || 0)) } }))} />
               </label>
             </li>

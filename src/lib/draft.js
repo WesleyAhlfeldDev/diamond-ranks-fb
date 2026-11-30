@@ -1,7 +1,8 @@
 // Draft helpers: roster slots, pick/round, tiers, best available.
 import { posList } from './scoring.js';
 
-export const SLOT_ORDER = ['C', '1B', '2B', '3B', 'SS', 'OF', 'UTIL', 'SP', 'RP'];
+export const SLOT_ORDER = ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'OF', 'UTIL', 'SP', 'RP'];
+export const OF_SPOTS = ['LF', 'CF', 'RF'];
 
 // Place my players into roster slots in the order I drafted them.
 // A hitter takes the first open spot he's eligible for (his listed positions,

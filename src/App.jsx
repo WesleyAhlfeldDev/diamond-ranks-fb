@@ -94,7 +94,9 @@ export default function App() {
       // with a point value (shown on the Overall tab). A combined two-way player
       // earns both lines.
       const pts = q => projPoints(q, league, !points);
-      return { ...p, _pts: pts(p) + (p._twoWay ? pts(p._twoWay.pitcher) : 0) };
+      // A split outfield lists each outfielder at the spots he plays (OFPos).
+      const Pos = league.splitOF && p.OFPos ? p.Pos.replace(/(^|\/)OF(?=$|\/)/, `$1${p.OFPos}`) : p.Pos;
+      return { ...p, Pos, _pts: pts(p) + (p._twoWay ? pts(p._twoWay.pitcher) : 0) };
     }),
     [scored, points, league]);
   const byKey = useMemo(() => new Map(players.map(p => [p._key, p])), [players]);
