@@ -146,7 +146,8 @@ export default function Board({ view, players, league, draft, points, source }) 
   // act, star, rank, name, team, pos, score (+ position rank, categories, points)
   const dynasty = draft.dynasty;
   const kept = draft.kept;
-  const showAge = (dynasty && !overallView) || prospectView;
+  // Age shows on every tab, redraft and dynasty alike.
+  const showAge = true;
   const colCount = (overallView ? 6 : 7) + (showAge ? 1 : 0) + (prospectView ? 3 : 0) + (showPosRank ? 1 : 0) + cats.length + (showPts ? 1 : 0);
   const prospectLine = p => [`FV ${p._prospect.fvText}`, p._prospect.eta ? `ETA ${p._prospect.eta}` : null, p._prospect.level || null].filter(Boolean).join(' · ');
   // Dynasty: the score splits into this season's value and the age adjustment.
@@ -279,7 +280,7 @@ export default function Board({ view, players, league, draft, points, source }) 
                 {showPts && <option value="_pts">Sort: projected points</option>}
                 {prospectView && <option value="_fv">Sort: FV</option>}
                 {prospectView && <option value="_eta">Sort: ETA</option>}
-                {(prospectView || draft.dynasty) && <option value="Age">Sort: age</option>}
+                <option value="Age">Sort: age</option>
               </select>
             </label>
             <p id={hintId} className={`search-hint${oneMatch ? ' ready' : ''}`}>
@@ -398,14 +399,14 @@ export default function Board({ view, players, league, draft, points, source }) 
                         {status === 'other' && <span className="pill">{kept[p._key] && !draft.picked[p._key] ? 'Rostered' : 'Taken'}</span>}
                         {p._isProspect && !status && !prospectView && <span className="pill pill-prospect" title={`Prospect: ${prospectLine(p)}`}>FV {p._prospect.fvText}</span>}
                         <span className="sub">
-                          <span>{p.Team} · {roleOf(p)}{dynasty && p.Age ? ` · age ${p.Age}` : ''}</span>
+                          <span>{p.Team} · {roleOf(p)}{p.Age ? ` · age ${p.Age}` : ''}</span>
                           {p._isProspect
                             ? <>{" "}<span>· {prospectLine(p)}</span></>
                             : statPairs(p).map(x => <Fragment key={x}>{" "}<span>· {x}</span></Fragment>)}
                         </span>
                       </td>
                       {overallView ? (
-                        <td className="c-teampos muted">{p.Team} · {roleOf(p)}{dynasty && p.Age ? ` · ${p.Age}` : ''}</td>
+                        <td className="c-teampos muted">{p.Team} · {roleOf(p)}</td>
                       ) : (
                         <>
                           <td className="c-team muted">{p.Team}</td>

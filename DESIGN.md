@@ -139,6 +139,13 @@ Active item = a 1px accent bar on the rail's edge. On phones the rail becomes a 
   pitcher)), Pos "DH/OF/SP", tooltip says what pitching adds. Stored as `league.twoWay`.
 - Recency is shown per season in Player value: "2026 ×1.0, 2025 ×0.8, 2024 ×0.6" (latest in accent).
 
+## Columns
+
+- **Overall:** Rk, Player, Team / Pos, Age, Proj pts, Score (plus Taken/Mine and the star).
+- **Position, Hitters, Pitchers tabs:** Team, Pos, Age and the stat columns; **Prospects:** Age, FV, ETA, Level.
+- Age shows in every mode. The table compacts at ≤ 1500px and the draft panel moves under the board
+  at ≤ 1320px, so every tab fits from 1200px up without sideways scrolling.
+
 ## Settings
 
 Two-column sections (label + description left, panel right): league format and size, roster slots,

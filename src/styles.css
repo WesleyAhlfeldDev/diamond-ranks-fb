@@ -453,8 +453,8 @@ input[type="number"]:focus { border-color: var(--accent); outline: none; }
 
 .pos-team { display: none; }
 
-/* ── Laptop (≤ 1400): compact table so every column fits beside the panel ── */
-@media (max-width: 1400px) {
+/* ── Laptop (≤ 1500): compact table so every column (Age, position rank) fits beside the panel ── */
+@media (max-width: 1500px) {
   .board { grid-template-columns: minmax(0, 1fr) 272px; }
   .card { padding: 16px; }
   .score-bar { display: none; }
@@ -468,8 +468,8 @@ input[type="number"]:focus { border-color: var(--accent); outline: none; }
   .row-actions .row-btn { min-inline-size: 0; }
 }
 
-/* ── Tablet: panel moves under the board ───────────── */
-@media (max-width: 1180px) {
+/* ── Tablet and small laptops: panel moves under the board ── */
+@media (max-width: 1320px) {
   .board { grid-template-columns: minmax(0, 1fr); }
   /* The board stays first; the subline names the best available and the
      summary button jumps to the panel. */
