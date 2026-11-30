@@ -1,0 +1,79 @@
+# Diamond Ranks — design decisions
+
+Redesign, November 2026. Built with the `design-taste-frontend` app-screen run, checked against
+`ui-ux-pro-max` and `modern-web-guidance`. This file is the source of truth for the look; change it
+here first, then in `src/styles.css`.
+
+## What the screen is for
+
+- **Who:** one fantasy manager, in long prep sessions and during a live draft. Laptop first, phone second.
+- **The one question:** *who is the best player still on the board for me right now?*
+- **The most frequent job:** a pick happens → mark it **Taken** (or **Mine**) → read the next best.
+  Both are one click on every row, with **Undo** for the last mark.
+- **What's biggest:** the ranked table. The draft panel beside it answers the next questions:
+  where the draft is (pick and round), what my roster still needs, and who's best at each open spot.
+
+## Style: Data terminal (dark)
+
+Dealt by `draw.mjs --app --kind markets --style data-terminal` (seed 95377414). Its move, kept intact:
+**every selection (tab, toggle, rail item, sort column) is a 1px accent line as wide as its label**, and
+numbers stay white or grey and carry their sign in the text (`+2.85`, `−0.41`).
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `--ground` | `#171719` | page |
+| `--surface` | `#131217` | cards and the table (darker than the ground) |
+| `--raised` | `#212023` | hover, inputs, nested wells |
+| `--border` / `--rule` | `#222224` / `#1b1a1f` | card edges / row rules |
+| `--control` | `#3a3a3e` | control borders |
+| `--text` / `--muted` | `#ffffff` / `#8a8c92` | ink / secondary (5.4:1 on surface) |
+| `--accent` | `#2fd27f` | Diamond Ranks green: selection lines, the score bar, "Mine" |
+| `--negative` | `#e5566f` | destructive actions only |
+| `--warning` | `#d9a441` | the sleeper star |
+
+Colour budget under 3% of the screen. The accent is the product's own green (from the diamond mark)
+in place of the dealt blue, and because it's green it also stands in for "positive".
+
+## The face
+
+- **Figures in IBM Plex Mono**, text in **Public Sans**. Plex Mono was already the app's figure face,
+  so the brand carries over; every rank, stat and score stacks digit for digit.
+- **The diamond mark** at the top of the rail, redrawn as a plain outline in the accent.
+- **Signature element: "Your diamond"** — a baseball diamond showing which roster spots your picks
+  fill (C, 1B, 2B, 3B, SS on the infield, OF across the outfield, UTIL/SP/RP counts beside it), with
+  **best available at each open spot** underneath.
+
+## Type
+
+Public Sans 400/500/600/700. Title 26, section 20 (400, muted), card titles 16/600, body 13, small 12.
+Nothing under 11px. Sentence case, no tracked capitals. `font-size-adjust: from-font` so the fallback
+doesn't shift the table while fonts load.
+
+## Shell
+
+Icon rail, 56px, on the ground with a 1px edge: mark, then Board, My team, Sleepers, Settings.
+Active item = a 1px accent bar on the rail's edge. On phones the rail becomes a bottom bar with labels.
+
+## Board
+
+- Title row: `h1` "Draft board", the league scope (links to Settings), the finding line
+  ("Best available: … · N players left in this tier"), export actions on the right.
+- Filter row: position tabs (accent underline), then search (`/` focuses it), team, Available / All.
+- Table: 42px rows, right-aligned tabular figures, 12px grey sentence-case headers, sort buttons in
+  `th` with `aria-sort`. Tier breaks get a labelled row: a drop at least 3× the usual gap at that
+  depth (median of the 12 neighbours each side), tiers of 4+ (`src/lib/draft.js`).
+  100 rows at a time with "Show more", the total stated.
+- Phone (≤ 720px): rows become two lines (name and score; team, position and key stats), actions on
+  the right at 44px.
+
+## Settings
+
+Two-column sections (label + description left, panel right): league format and size, roster slots,
+hitting and pitching categories (with point values in points leagues), scoring weights, how the
+rankings work, and draft data (clear draft / clear sleepers, last, in the negative colour, confirmed).
+Every control saves itself to the browser.
+
+## Rules kept
+
+No gradients, glows, shadows on resting cards, emoji, icons in tinted squares, uppercase tracked
+labels, or colour per position. Missing values are a grey dash; zeros print as zeros.

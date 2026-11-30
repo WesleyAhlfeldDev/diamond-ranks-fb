@@ -1,6 +1,6 @@
 # ⬦ Diamond Ranks
 
-**Fantasy Baseball Rankings Tool — 2026 Season**  
+**Fantasy Baseball Rankings Tool — 2027 Season**  
 Built by [Ahlfeld Solutions](https://ahlfeldsolutions.com)
 
 🔗 **Live Demo:** [diamondranks.ahlfeldsolutions.com](https://diamondranks.ahlfeldsolutions.com)
@@ -9,7 +9,7 @@ Built by [Ahlfeld Solutions](https://ahlfeldsolutions.com)
 
 ## Overview
 
-Diamond Ranks is a custom fantasy baseball rankings tool powered by FanGraphs Steamer 2026 projections. It ranks 380+ hitters and 680+ pitchers using a configurable weighted z-score model, letting you tune the rankings to match your exact league setup — categories, format, team count, and scoring weights — all in real time.
+Diamond Ranks is a custom fantasy baseball rankings tool powered by FanGraphs Steamer 2027 projections. It ranks 440 hitters and 680+ pitchers using a configurable weighted z-score model, letting you tune the rankings to match your exact league setup — categories, format, team count, and scoring weights — all in real time.
 
 No backend. No account. Runs entirely in the browser.
 
@@ -93,8 +93,8 @@ Two export tools for importing your rankings into Yahoo Fantasy:
 
 | Source | Description |
 |---|---|
-| [FanGraphs Steamer 2026](https://www.fangraphs.com/projections) | Hitter and pitcher projections (PA ≥ 150 / IP ≥ 20) |
-| [FantasyPros 2026 Draft Rankings](https://www.fantasypros.com) | Consensus ADP/ECR for reference blend |
+| [FanGraphs Steamer 2027](https://www.fangraphs.com/projections) | Hitter and pitcher projections (PA ≥ 150 / IP ≥ 20) |
+| [FantasyPros Draft Rankings](https://www.fantasypros.com) | Consensus rank stored as `_fp` (not used in scoring). 2027 rankings not out yet; re-run the import once they are |
 
 ---
 
@@ -148,12 +148,23 @@ Open [http://localhost:5173](http://localhost:5173) in your browser.
 diamond-ranks-fb/
 ├── public/
 │   └── favicon.ico               # Neon-green favicon
+├── scripts/
+│   └── build-data.mjs            # Rebuilds src/data/players.js from FanGraphs CSVs
+├── spreadsheets/2027/            # The FanGraphs Steamer exports the data came from
 ├── src/
-│   ├── fantasy_rankings.jsx      # Main component — all logic and UI
+│   ├── App.jsx                   # State: league, weights, draft marks, sleepers; hash routes
+│   ├── components/               # Rail, Board, DraftPanel (Your diamond), Settings, Toast
+│   ├── data/players.js           # Generated player data (don't edit by hand)
+│   ├── lib/                      # scoring.js (z-scores), draft.js (roster, tiers), storage hook
+│   ├── styles.css                # All styles; tokens at the top
 │   └── main.jsx                  # Vite entry point
-├── index.html                    # Page title + favicon
+├── DESIGN.md                     # Design decisions (style, tokens, layout rules)
+├── index.html                    # Title, fonts, favicon
 └── package.json
 ```
+
+To refresh projections: put new FanGraphs exports in `spreadsheets/2027/` and run
+`node scripts/build-data.mjs spreadsheets/2027` (add `--check` for a dry run).
 
 ---
 
@@ -186,4 +197,4 @@ No external UI libraries. All styling is inline React styles.
 
 ---
 
-*Projection data updated for the 2026 season. Rankings reflect Steamer projections as of pre-season.*
+*Projection data updated for the 2027 season from Steamer's pre-season projections (pulled Nov 29, 2026). Unsigned free agents show as FA. To refresh: put the FanGraphs exports in `spreadsheets/2027/` and run `node scripts/build-data.mjs spreadsheets/2027`.*

@@ -1,0 +1,336 @@
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { CAT_META, ASC_FIRST, activeCats, fmt, signed, hasPos } from '../lib/scoring.js';
+import { tierBreaks, topTierSize } from '../lib/draft.js';
+import DraftPanel from './DraftPanel.jsx';
+import { ExternalIcon, SearchIcon, StarIcon } from './Icons.jsx';
+
+const TABS = ['Overall', 'C', '1B', '2B', '3B', 'SS', 'OF', 'UTIL', 'SP', 'RP', 'Hitters', 'Pitchers'];
+const TEAMS = ['ARI', 'ATH', 'ATL', 'BAL', 'BOS', 'CHC', 'CHW', 'CIN', 'CLE', 'COL', 'DET', 'HOU', 'KCR', 'LAA', 'LAD',
+  'MIA', 'MIL', 'MIN', 'NYM', 'NYY', 'PHI', 'PIT', 'SDP', 'SEA', 'SFG', 'STL', 'TBR', 'TEX', 'TOR', 'WSN', 'FA'];
+const PAGE = 100;
+
+const TITLES = {
+  board: 'Draft board',
+  team: 'My team',
+  sleepers: 'Sleepers',
+};
+
+const savant = p => `https://baseballsavant.mlb.com/savant-player/${p.Name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-')}-${p.MLBAMID}`;
+const roleOf = p => (p._type === 'pitcher' ? p._role : p.Pos || '—');
+
+export default function Board({ view, players, league, draft, points }) {
+  const { drafted, sleepers, mark, unmark, toggleSleeper } = draft;
+  const [tab, setTab] = useState('Overall');
+  const [search, setSearch] = useState('');
+  const [team, setTeam] = useState('');
+  const [onlyAvailable, setOnlyAvailable] = useState(view === 'board');
+  const [sort, setSort] = useState({ col: null, dir: 'desc' });
+  // Paging restarts whenever the filters or sort change.
+  const filterKey = JSON.stringify([tab, search, team, onlyAvailable, sort]);
+  const [page, setPage] = useState({ key: filterKey, limit: PAGE });
+  const limit = page.key === filterKey ? page.limit : PAGE;
+  const showMore = () => setPage({ key: filterKey, limit: limit + PAGE });
+  const [status, setStatus] = useState('');
+  const searchRef = useRef(null);
+  const captionId = useId();
+
+  // "/" jumps to search, unless you're already typing somewhere.
+  useEffect(() => {
+    const on = e => {
+      if (e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) {
+        e.preventDefault(); searchRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, []);
+
+  const pitchView = tab === 'SP' || tab === 'RP' || tab === 'Pitchers';
+  const cats = activeCats(league, pitchView);
+  const mixed = tab === 'Overall' || view !== 'board';
+  const showPosRank = view === 'board' && tab !== 'Overall';
+
+  const available = useMemo(() => players.filter(p => !drafted[p._key]), [players, drafted]);
+
+  const rows = useMemo(() => {
+    let pool;
+    if (view === 'team') pool = players.filter(p => drafted[p._key] === 'mine');
+    else if (view === 'sleepers') pool = players.filter(p => sleepers.has(p._key));
+    else if (tab === 'Overall') pool = players;
+    else if (tab === 'SP' || tab === 'RP') pool = players.filter(p => p._role === tab);
+    else if (tab === 'Hitters') pool = players.filter(p => p._type === 'hitter');
+    else if (tab === 'Pitchers') pool = players.filter(p => p._type === 'pitcher');
+    else pool = players.filter(p => p._type === 'hitter' && hasPos(p, tab));
+    // Position rank within the tab, before filters.
+    pool = pool.map((p, i) => ({ ...p, _posRank: i + 1 }));
+    const q = search.trim().toLowerCase();
+    if (q) pool = pool.filter(p => p.Name.toLowerCase().includes(q) || (p.Team || '').toLowerCase().includes(q));
+    if (team) pool = pool.filter(p => p.Team === team);
+    if (onlyAvailable && view === 'board') pool = pool.filter(p => !drafted[p._key]);
+    if (sort.col) {
+      const val = p => {
+        if (sort.col === '_pts') return p._pts ?? 0;
+        if (sort.col === '_svH') return p._svH ?? 0;
+        const v = parseFloat(p[sort.col]);
+        return isNaN(v) ? null : v;
+      };
+      const f = sort.dir === 'asc' ? 1 : -1;
+      // Missing values (a pitcher in a hitting column) always sink to the bottom.
+      pool = [...pool].sort((a, b) => {
+        const av = val(a), bv = val(b);
+        if (av == null || bv == null) return (av == null) - (bv == null);
+        return f * (av - bv);
+      });
+    }
+    return pool;
+  }, [view, players, tab, search, team, onlyAvailable, drafted, sleepers, sort]);
+
+  const tiers = useMemo(
+    () => (!sort.col && !search && !team && view === 'board' ? tierBreaks(rows) : new Map()),
+    [rows, sort.col, search, team, view]);
+
+  const sortBy = (col, label) => {
+    const dir = sort.col === col ? (sort.dir === 'desc' ? 'asc' : 'desc') : (ASC_FIRST.includes(label) ? 'asc' : 'desc');
+    setSort({ col, dir });
+    setStatus(`Sorted by ${label}, ${dir === 'asc' ? 'lowest' : 'highest'} first.`);
+  };
+  const resetSort = () => { setSort({ col: null, dir: 'desc' }); setStatus('Sorted by score, highest first.'); };
+
+  // The finding: the best player still on the board, and how deep his tier runs.
+  const best = available[0];
+  const tierLeft = topTierSize(available);
+
+  const shown = rows.slice(0, limit);
+  const ariaSort = col => (sort.col === col ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined);
+  const scoreSort = !sort.col ? 'descending' : undefined;
+
+  // Yahoo's rankings import takes one name per line, best first.
+  const exportNames = () => players.map(p => p.Name).join('\n');
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(exportNames());
+      setCopied(true); setTimeout(() => setCopied(false), 2000);
+    } catch { setStatus('Copy failed: your browser blocked the clipboard.'); }
+  };
+  const downloadCsv = () => {
+    const lines = [['Rank', 'Name', 'Team', 'Position', 'Role'],
+      ...players.map(p => [p._ovr, p.Name, p.Team || '', p.Pos || '', p._role || 'H'])];
+    const csv = lines.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = 'diamond-ranks-yahoo.csv'; a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // act, star, rank, name, team, pos, score (+ position rank, categories, points)
+  const colCount = 7 + (showPosRank ? 1 : 0) + cats.length + (points ? 1 : 0);
+  const keyStats = p => {
+    const c = p._type === 'pitcher' ? activeCats(league, true) : activeCats(league, false);
+    return c.slice(0, 4).map(cat => {
+      const m = CAT_META[cat];
+      return `${fmt(m.col === '_svH' ? p._svH : p[m.col], m.dec)} ${cat}`;
+    }).join(' · ');
+  };
+
+  return (
+    <div className={view === 'board' ? 'board' : 'board board-single'}>
+      <div className="board-main">
+        <header className="title-row">
+          <div>
+            <h1 tabIndex={-1}>{TITLES[view]}</h1>
+            <p className="subline">
+              {view === 'board' && best ? (
+                <>Best available: <strong>{best.Name}</strong> ({roleOf(best)}, {best.Team}) <span className="num">{signed(best._overall)}</span>
+                  {' '}· {tierLeft === 1 ? 'the last player in his tier' : `${tierLeft} players left in this tier`}</>
+              ) : view === 'team' ? (
+                rows.length ? `${rows.length} ${rows.length === 1 ? 'player' : 'players'} drafted. Your roster is on the draft board.` : 'Players you mark as Mine show up here.'
+              ) : view === 'sleepers' ? (
+                rows.length ? `${rows.length} ${rows.length === 1 ? 'target' : 'targets'}. Sleepers leave this list when they're drafted.` : 'Star a player on the board to keep him here.'
+              ) : 'Every player has been marked drafted.'}
+            </p>
+          </div>
+          <div className="title-actions">
+            <a className="scope" href="#/settings">{league.teams}-team {league.format}</a>
+            <button type="button" className="btn" onClick={copy} aria-live="polite">{copied ? 'Copied' : 'Copy for Yahoo'}</button>
+            <button type="button" className="btn" onClick={downloadCsv}>Download CSV</button>
+          </div>
+        </header>
+
+        <div className="filters">
+          {view === 'board' && (
+            <div className="tabs" role="group" aria-label="Position">
+              {TABS.map(t => (
+                <button key={t} type="button" aria-pressed={tab === t} className="tab"
+                  onClick={() => { setTab(t); setSort({ col: null, dir: 'desc' }); }}>
+                  {t}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="filter-row">
+            <label className="search">
+              <span className="sr-only">Search players or teams</span>
+              <SearchIcon />
+              <input ref={searchRef} type="search" placeholder="Search players or teams" value={search}
+                onChange={e => setSearch(e.target.value)} />
+              <kbd aria-hidden="true">/</kbd>
+            </label>
+            <label className="select">
+              <span className="sr-only">Team</span>
+              <select value={team} onChange={e => setTeam(e.target.value)}>
+                <option value="">All teams</option>
+                {TEAMS.map(t => <option key={t} value={t}>{t === 'FA' ? 'Free agents' : t}</option>)}
+              </select>
+            </label>
+            {view === 'board' && (
+              <div className="toggle" role="group" aria-label="Show">
+                <button type="button" aria-pressed={onlyAvailable} onClick={() => setOnlyAvailable(true)}>Available</button>
+                <button type="button" aria-pressed={!onlyAvailable} onClick={() => setOnlyAvailable(false)}>All players</button>
+              </div>
+            )}
+            <label className="select mobile-sort">
+              <span className="sr-only">Sort by</span>
+              <select value={sort.col || ''} onChange={e => {
+                const col = e.target.value;
+                if (!col) return resetSort();
+                const cat = Object.keys(CAT_META).find(c => CAT_META[c].col === col) || 'Projected points';
+                setSort({ col, dir: ASC_FIRST.includes(cat) ? 'asc' : 'desc' });
+              }}>
+                <option value="">Sort: score</option>
+                {cats.map(c => <option key={c} value={CAT_META[c].col}>Sort: {c}</option>)}
+                {points && <option value="_pts">Sort: projected points</option>}
+              </select>
+            </label>
+            <p className="count num">{rows.length.toLocaleString()} {rows.length === 1 ? 'player' : 'players'}</p>
+          </div>
+        </div>
+
+        <p className="sr-only" role="status">{status}</p>
+
+        <div className="table-wrap" role="region" aria-labelledby={captionId} tabIndex={0}>
+          <table className="players">
+            <caption id={captionId} className="sr-only">
+              {TITLES[view]}{view === 'board' ? `, ${tab}` : ''}, ranked by score
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col" className="c-act"><span className="sr-only">Draft</span></th>
+                <th scope="col" className="c-star"><span className="sr-only">Sleeper</span></th>
+                <th scope="col" className="num c-rank">
+                  <button type="button" onClick={resetSort} title="Overall rank">Rk</button>
+                </th>
+                {showPosRank && <th scope="col" className="num c-rank" title={`Rank among ${tab}`}>{tab}</th>}
+                <th scope="col" className="c-name">Player</th>
+                <th scope="col" className="c-team">Team</th>
+                <th scope="col" className="c-pos">Pos</th>
+                {cats.map(c => (
+                  <th key={c} scope="col" className="num" aria-sort={ariaSort(CAT_META[c].col)}>
+                    <button type="button" onClick={() => sortBy(CAT_META[c].col, c)}>{c}</button>
+                  </th>
+                ))}
+                {points && (
+                  <th scope="col" className="num" aria-sort={ariaSort('_pts')}>
+                    <button type="button" onClick={() => sortBy('_pts', 'projected points')}>Proj pts</button>
+                  </th>
+                )}
+                <th scope="col" className="num c-score" aria-sort={scoreSort}>
+                  <button type="button" onClick={resetSort}>Score</button>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((p, i) => {
+                const status = drafted[p._key];
+                const tier = tiers.get(i);
+                const isPitcher = p._type === 'pitcher';
+                return (
+                  <Fragment key={p._key}>
+                    {tier && (
+                      <tr className="tier-row">
+                        <th scope="rowgroup" colSpan={colCount}>
+                          Tier {tier.tier} <span className="num">· drop of {tier.drop.toFixed(2)}</span>
+                        </th>
+                      </tr>
+                    )}
+                    <tr className={status ? `is-${status}` : undefined}>
+                      <td className="c-act">
+                        {status ? (
+                          <button type="button" className="row-btn" onClick={() => unmark(p._key)}
+                            aria-label={`Undo: put ${p.Name} back on the board`}>
+                            Undo
+                          </button>
+                        ) : (
+                          <span className="row-actions">
+                            <button type="button" className="row-btn mine" onClick={() => mark(p._key, 'mine')}
+                              aria-label={`Draft ${p.Name} to my team`}>Mine</button>
+                            <button type="button" className="row-btn" onClick={() => mark(p._key, 'other')}
+                              aria-label={`Mark ${p.Name} taken by another team`}>Taken</button>
+                          </span>
+                        )}
+                      </td>
+                      <td className="c-star">
+                        <button type="button" className={`star${sleepers.has(p._key) ? ' on' : ''}`}
+                          aria-pressed={sleepers.has(p._key)} aria-label={`Sleeper: ${p.Name}`}
+                          onClick={() => toggleSleeper(p._key)} disabled={!!status && !sleepers.has(p._key)}>
+                          <StarIcon size={16} filled={sleepers.has(p._key)} />
+                        </button>
+                      </td>
+                      <td className="num c-rank muted">{p._ovr}</td>
+                      {showPosRank && <td className="num c-rank">{p._posRank}</td>}
+                      <td className="c-name">
+                        {p.MLBAMID ? (
+                          <a href={savant(p)} target="_blank" rel="noopener noreferrer" className="player">
+                            {p.Name}<span className="sr-only"> on Baseball Savant (opens in a new tab)</span>
+                          </a>
+                        ) : <span className="player">{p.Name}</span>}
+                        {status === 'mine' && <span className="pill pill-mine">Mine</span>}
+                        {status === 'other' && <span className="pill">Taken</span>}
+                        <span className="sub">{p.Team} · {roleOf(p)} · {keyStats(p)}</span>
+                      </td>
+                      <td className="c-team muted">{p.Team}</td>
+                      <td className="c-pos muted">{roleOf(p)}</td>
+                      {cats.map(c => {
+                        const m = CAT_META[c];
+                        const v = mixed && isPitcher !== pitchView ? null : (m.col === '_svH' ? p._svH : p[m.col]);
+                        return <td key={c} className={`num${v == null ? ' muted' : ''}`}>{v == null ? '—' : fmt(v, m.dec)}</td>;
+                      })}
+                      {points && <td className="num">{p._pts == null ? '—' : p._pts.toFixed(1)}</td>}
+                      <td className="num c-score">
+                        <span className="score-bar" aria-hidden="true">
+                          <span style={{ inlineSize: `${Math.max(0, Math.min(100, (p._overall / 3) * 100))}%` }} />
+                        </span>
+                        <span className="score">{signed(p._overall)}</span>
+                      </td>
+                    </tr>
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+          {rows.length === 0 && (
+            <p className="empty">
+              {view === 'team' ? 'No one drafted yet. Press Mine on the board when you make a pick.'
+                : view === 'sleepers' ? 'No sleepers yet. Press the star beside a player to add him.'
+                  : 'No players match. Clear the search or pick another team.'}
+            </p>
+          )}
+        </div>
+
+        {rows.length > shown.length && (
+          <div className="more">
+            <span className="num muted">1–{shown.length} of {rows.length.toLocaleString()}</span>
+            <button type="button" className="btn" onClick={showMore}>Show {Math.min(PAGE, rows.length - shown.length)} more</button>
+          </div>
+        )}
+
+        <footer className="credit">
+          Projections: FanGraphs Steamer 2027, pulled Nov 29, 2026. Names link to Baseball Savant.
+          {' '}Built by <a href="https://ahlfeldsolutions.com" target="_blank" rel="noopener noreferrer">Ahlfeld Solutions<ExternalIcon /></a>
+        </footer>
+      </div>
+
+      {view === 'board' && <DraftPanel players={players} available={available} league={league} draft={draft} />}
+    </div>
+  );
+}

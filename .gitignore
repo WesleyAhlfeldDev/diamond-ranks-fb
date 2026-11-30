@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# design-taste-frontend working files (screenshots, sheets)
+.taste-skill/
