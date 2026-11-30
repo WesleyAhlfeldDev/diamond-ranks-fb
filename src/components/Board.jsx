@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { usePersistent } from '../lib/usePersistent.js';
 import { CAT_META, ASC_FIRST, activeCats, fmt, hasPos } from '../lib/scoring.js';
 import { draftPosition, myNextPick, tierBreaks, topTierSize } from '../lib/draft.js';
 import DraftPanel from './DraftPanel.jsx';
@@ -101,9 +102,11 @@ export default function Board({ view, players, league, draft, points, source }) 
     return pool;
   }, [view, players, tab, search, team, onlyAvailable, drafted, sleepers, sort]);
 
+  // Tier rows are opt-in (off by default), remembered in this browser.
+  const [showTiers, setShowTiers] = usePersistent('diamondRanks_tiers', false);
   const tiers = useMemo(
-    () => (!sort.col && !search && !team && view === 'board' ? tierBreaks(rows) : new Map()),
-    [rows, sort.col, search, team, view]);
+    () => (showTiers && !sort.col && !search && !team && view === 'board' ? tierBreaks(rows) : new Map()),
+    [rows, sort.col, search, team, view, showTiers]);
 
   const sortBy = (col, label) => {
     const dir = sort.col === col ? (sort.dir === 'desc' ? 'asc' : 'desc') : (ASC_FIRST.includes(label) ? 'asc' : 'desc');
@@ -186,7 +189,7 @@ export default function Board({ view, players, league, draft, points, source }) 
             <p className="subline">
               {view === 'board' && best ? (
                 <>Best available: <strong>{best.Name}</strong> ({roleOf(best)}, {best.Team}{dynasty && best.Age ? `, age ${best.Age}` : ''}) <span className="num">{best._points}</span>
-                  {' '}· {tierLeft === 1 ? 'the last player in his tier' : `${tierLeft} players left in this tier`}</>
+                  {showTiers && <>{' '}· {tierLeft === 1 ? 'the last player in his tier' : `${tierLeft} players left in this tier`}</>}</>
               ) : view === 'team' ? (
                 rows.length ? `${rows.length} ${rows.length === 1 ? 'player' : 'players'} drafted. Open spots and who's best for them are on the Board, under Your diamond.` : 'Players you mark as Mine show up here.'
               ) : view === 'sleepers' ? (
@@ -255,6 +258,12 @@ export default function Board({ view, players, league, draft, points, source }) 
               <div className="toggle" role="group" aria-label="Show">
                 <button type="button" aria-pressed={onlyAvailable} onClick={() => setOnlyAvailable(true)}>Available</button>
                 <button type="button" aria-pressed={!onlyAvailable} onClick={() => setOnlyAvailable(false)}>All players</button>
+              </div>
+            )}
+            {view === 'board' && (
+              <div className="toggle">
+                <button type="button" aria-pressed={showTiers} onClick={() => setShowTiers(v => !v)}
+                  title="Mark where scores drop off sharply">Tiers</button>
               </div>
             )}
             <label className="select mobile-sort">

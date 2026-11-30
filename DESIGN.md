@@ -60,7 +60,8 @@ Active item = a 1px accent bar on the rail's edge. On phones the rail becomes a 
   ("Best available: … · N players left in this tier"), export actions on the right.
 - Filter row: position tabs (accent underline), then search (`/` focuses it), team, Available / All.
 - Table: 42px rows, right-aligned tabular figures, 12px grey sentence-case headers, sort buttons in
-  `th` with `aria-sort`. Tier breaks get a labelled row: a drop at least 3× the usual gap at that
+  `th` with `aria-sort`. Tier breaks (opt-in via the **Tiers** toggle in the filter row, off by default,
+  remembered per browser) get a labelled row: a drop at least 3× the usual gap at that
   depth (median of the 12 neighbours each side), tiers of 4+ (`src/lib/draft.js`).
   100 rows at a time with "Show more", the total stated.
 - Phone (≤ 720px): rows become two lines (name and score; team, position and key stats), actions on
