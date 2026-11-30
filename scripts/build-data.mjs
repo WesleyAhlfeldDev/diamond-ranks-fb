@@ -133,6 +133,71 @@ const pitchers = need("fangraphs-leaderboard-projections_pitcher.csv")
     return { ...o, Pos: "", _fp: fpFor(o, true) };
   });
 
+// ── Prospects (FanGraphs The Board + Steamer) ────────────────────────────────
+// prospects.json is pulled from FanGraphs in a browser (see README): The Board's
+// Future Value grade, ETA, organization and level for every FV 40+ prospect,
+// with each one's full Steamer line. Prospects already on the board get the
+// prospect record attached; the rest join with their (small) projected
+// playing time, so redraft ranks them honestly low, while dynasty mode scores
+// them on a full-time line plus FV (src/lib/value.js).
+const PROS_POS = { CF: 'OF', LF: 'OF', RF: 'OF', OF: 'OF', C: 'C', '1B': '1B', '2B': '2B', '3B': '3B', SS: 'SS', UTIL: 'UTIL' };
+let prospectCount = { attached: 0, added: 0, noProjection: 0, unmatched: [] };
+const noLine = [];
+const prosFile = path.join(dir, 'prospects.json');
+if (fs.existsSync(prosFile)) {
+  const P = JSON.parse(fs.readFileSync(prosFile, 'utf8'));
+  const hitById = new Map(hitters.map(p => [String(p.MLBAMID), p]));
+  const pitById = new Map(pitchers.map(p => [String(p.MLBAMID), p]));
+  for (const b of P.board) {
+    const info = { fv: b.fv, fvText: b.fvText, eta: b.eta, org: b.org, level: b.level, pos: b.pos, rank: b.rank, spd: b.spd };
+    // Two-way prospects (TWP) are listed as hitters and pitchers when Steamer has both.
+    const kinds = b.pos === 'TWP' ? ['bat', 'pit'] : [/^(SP|SIRP|MIRP|RP)$/.test(b.pos) ? 'pit' : 'bat'];
+    let any = false;
+    for (const kind of kinds) {
+      const row = P.steamer[kind][b.fg];
+      if (!row || !row.xMLBAMID) continue;
+      any = true;
+      const id = String(row.xMLBAMID);
+      const existing = (kind === 'bat' ? hitById : pitById).get(id);
+      if (existing) { existing._prospect = info; prospectCount.attached++; continue; }
+      const o = {};
+      if (kind === 'bat') {
+        for (const c of HIT_COLS) o[c === 'wRC+' ? 'wRC_plus' : c] = c === 'Name' ? row.PlayerName : c === 'MLBAMID' ? id : String(row[c] ?? '');
+        o.Team = row.Team || b.org || 'FA';
+        hitters.push({ ...o, Pos: PROS_POS[b.pos] || 'UTIL', _fp: null, _prospect: info });
+      } else {
+        for (const c of PIT_COLS) o[c] = c === 'Name' ? row.PlayerName : c === 'MLBAMID' ? id : String(row[c] ?? '');
+        o.Team = row.Team || b.org || 'FA';
+        pitchers.push({ ...o, Pos: '', _fp: null, _prospect: info });
+      }
+      prospectCount.added++;
+    }
+    if (!any) noLine.push({ b, info });
+  }
+  // Prospects with no Steamer line (mostly teenagers in rookie ball): found in
+  // MLB's player search by name, matched on birth year, and added with empty
+  // stats as dynasty-only players (_noProjection), valued on FV, minor-league
+  // record and age. Redraft leaves them out: they have no 2027 line.
+  for (const { b, info } of noLine) {
+    let id = null;
+    try {
+      b.name = b.name.replace(/\*+$/, '').trim(); // FanGraphs marks some names with an asterisk
+      const res = await fetch(`https://statsapi.mlb.com/api/v1/people/search?names=${encodeURIComponent(b.name)}&sportIds=1,11,12,13,14,15,16`);
+      const people = res.ok ? (await res.json()).people || [] : [];
+      const born = +year - Math.round(b.age);
+      const cands = people.filter(p => Math.abs((+(p.birthDate || '').slice(0, 4)) - born) <= 1);
+      if (cands.length === 1) id = String(cands[0].id);
+    } catch { /* no network: skip */ }
+    if (!id) { prospectCount.unmatched.push(b.name); continue; }
+    const pitcher = /^(SP|SIRP|MIRP|RP)$/.test(b.pos);
+    const o = {};
+    for (const c of pitcher ? PIT_COLS : HIT_COLS) o[c === 'wRC+' ? 'wRC_plus' : c] = '';
+    Object.assign(o, { Name: b.name, MLBAMID: id, Team: b.org || 'FA' });
+    (pitcher ? pitchers : hitters).push({ ...o, Pos: pitcher ? '' : PROS_POS[b.pos] || 'UTIL', _fp: null, _prospect: info, _noProjection: true });
+    prospectCount.noProjection++;
+  }
+}
+
 // ── Age and debut (MLB Stats API, by MLBAMID) ─────────────────────────────────
 // Dynasty mode needs age; FanGraphs' projections don't carry it. Age is the
 // baseball convention: age on June 30 of the season. If the API can't be
@@ -169,6 +234,7 @@ console.log(`hitters  ${hitters.length} (was ${oldHitters.length}; ${diff(hitter
 console.log(`pitchers ${pitchers.length} (was ${oldPitchers.length}; ${diff(pitchers, oldPitchers)} new, ${diff(oldPitchers, pitchers)} gone)  top: ${pitchers.slice(0, 5).map(p => p.Name).join(", ")}`);
 console.log(`Pos from: kept ${posSource.app}, positional CSVs ${posSource.csv}, FantasyPros ${posSource.fp}, unknown→UTIL ${posSource.none}`);
 console.log(`FantasyPros: ${fpFile || "none"}; matched ${hitters.filter(p => p._fp).length} hitters, ${pitchers.filter(p => p._fp).length} pitchers`);
+console.log(`Prospects: ${prospectCount.added} added, ${prospectCount.attached} already on the board, ${prospectCount.noProjection} without a Steamer line (dynasty only), ${prospectCount.unmatched.length} not found in MLB search${prospectCount.unmatched.length ? ` (${prospectCount.unmatched.slice(0, 6).join(", ")}${prospectCount.unmatched.length > 6 ? "…" : ""})` : ""}`);
 const noAge = [...hitters, ...pitchers].filter(p => !p.Age);
 console.log(`Age from ${bioFrom}: ${hitters.length + pitchers.length - noAge.length} players, ${noAge.length} without${noAge.length ? ` (${noAge.slice(0, 5).map(p => p.Name).join(', ')}${noAge.length > 5 ? '…' : ''})` : ''}`);
 if (hitters.length < 200 || pitchers.length < 300) { console.error("refusing to write: too few players (partial export?)"); process.exit(1); }

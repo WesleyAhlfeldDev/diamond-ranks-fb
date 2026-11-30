@@ -1,10 +1,10 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { CAT_META, ASC_FIRST, activeCats, fmt, signed, hasPos } from '../lib/scoring.js';
+import { CAT_META, ASC_FIRST, activeCats, fmt, hasPos } from '../lib/scoring.js';
 import { draftPosition, myNextPick, tierBreaks, topTierSize } from '../lib/draft.js';
 import DraftPanel from './DraftPanel.jsx';
 import { ExternalIcon, SearchIcon, StarIcon } from './Icons.jsx';
 
-const TABS = ['Overall', 'C', '1B', '2B', '3B', 'SS', 'OF', 'UTIL', 'SP', 'RP', 'Hitters', 'Pitchers'];
+const TABS = ['Overall', 'C', '1B', '2B', '3B', 'SS', 'OF', 'UTIL', 'SP', 'RP', 'Hitters', 'Pitchers', 'Prospects'];
 const TEAMS = ['ARI', 'ATH', 'ATL', 'BAL', 'BOS', 'CHC', 'CHW', 'CIN', 'CLE', 'COL', 'DET', 'HOU', 'KCR', 'LAA', 'LAD',
   'MIA', 'MIL', 'MIN', 'NYM', 'NYY', 'PHI', 'PIT', 'SDP', 'SEA', 'SFG', 'STL', 'TBR', 'TEX', 'TOR', 'WSN', 'FA'];
 const PAGE = 100;
@@ -52,7 +52,10 @@ export default function Board({ view, players, league, draft, points, source }) 
   }, []);
 
   const pitchView = tab === 'SP' || tab === 'RP' || tab === 'Pitchers';
-  const cats = activeCats(league, pitchView);
+  // Prospects tab: grade, ETA and level instead of 2027 stat columns (a prospect's
+  // 2027 line is mostly playing time he won't get).
+  const prospectView = view === 'board' && tab === 'Prospects';
+  const cats = prospectView ? [] : activeCats(league, pitchView);
   const mixed = tab === 'Overall' || view !== 'board';
   const showPosRank = view === 'board' && tab !== 'Overall';
 
@@ -66,6 +69,7 @@ export default function Board({ view, players, league, draft, points, source }) 
     else if (tab === 'SP' || tab === 'RP') pool = players.filter(p => p._role === tab);
     else if (tab === 'Hitters') pool = players.filter(p => p._type === 'hitter');
     else if (tab === 'Pitchers') pool = players.filter(p => p._type === 'pitcher');
+    else if (tab === 'Prospects') pool = players.filter(p => p._isProspect);
     else pool = players.filter(p => p._type === 'hitter' && hasPos(p, tab));
     // Position rank within the tab, before filters.
     pool = pool.map((p, i) => ({ ...p, _posRank: i + 1 }));
@@ -77,6 +81,8 @@ export default function Board({ view, players, league, draft, points, source }) 
       const val = p => {
         if (sort.col === '_pts') return p._pts ?? 0;
         if (sort.col === '_svH') return p._svH ?? 0;
+        if (sort.col === '_fv') return p._prospect?.fv ?? null;
+        if (sort.col === '_eta') return p._prospect?.eta ?? null;
         const v = parseFloat(p[sort.col]);
         return isNaN(v) ? null : v;
       };
@@ -133,9 +139,30 @@ export default function Board({ view, players, league, draft, points, source }) 
   // act, star, rank, name, team, pos, score (+ position rank, categories, points)
   const dynasty = draft.dynasty;
   const kept = draft.kept;
-  const colCount = 7 + (dynasty ? 1 : 0) + (showPosRank ? 1 : 0) + cats.length + (points ? 1 : 0);
+  const showAge = dynasty || prospectView;
+  const colCount = 7 + (showAge ? 1 : 0) + (prospectView ? 3 : 0) + (showPosRank ? 1 : 0) + cats.length + (points ? 1 : 0);
+  const prospectLine = p => [`FV ${p._prospect.fvText}`, p._prospect.eta ? `ETA ${p._prospect.eta}` : null, p._prospect.level || null].filter(Boolean).join(' · ');
   // Dynasty: the score splits into this season's value and the age adjustment.
-  const scoreTitle = p => (dynasty ? `This season ${signed(p._now)}, age ${p.Age || '?'} adjustment ${signed(p._ageAdj)}` : undefined);
+  const pts = (z, perZ) => { const v = Math.round(z * perZ); return (v >= 0 ? '+' : '\u2212') + Math.abs(v); };
+  const scoreTitle = p => {
+    const k = p._perZ;
+    if (p._twoWay) {
+      return `One player: ${p._points} on the 0–1,000 scale. Pitching as ${p._twoWay.role === "SP" ? "a starter" : "a reliever"} adds ${pts(p._twoWay.counted, k)}`
+        + (p._twoWay.counted === 0 ? ' (his pitching line would hurt, so it counts as zero)' : '');
+    }
+    const t = p._track;
+    const unit = p._type === 'pitcher' ? 'batters faced' : 'PA';
+    const record = !t?._seasons ? 'no MLB seasons in the window'
+      : `${t._seasons} ${t._seasons === 1 ? 'season' : 'seasons'}, ${Math.round(t._pt).toLocaleString()} ${unit}`;
+    const minors = t?._minorsPt ? `, ${Math.round(t._minorsPt).toLocaleString()} ${unit} in the minors` : '';
+    if (dynasty && p._isProspect) {
+      return `${p._points}: average player ${p._base}, prospect scored as a full-timer: ${p._noProjection ? "no 2027 projection" : `projection ${pts(p._proj, k)}`}, track record ${pts(p._hist, k)} (${record}${minors}), `
+        + `FV ${p._prospect.fvText} ${pts(p._fvPart, k)}, ETA ${p._prospect.eta || '?'} ${pts(p._etaPart, k)}, age ${p.Age || '?'} ${pts(p._ageAdj, k)}`;
+    }
+    return `${p._points}: average player ${p._base}, projection ${pts(p._proj, k)}, track record ${pts(p._hist, k)} (${record}${minors})`
+      + (p._isProspect ? ', 2027 playing time only; switch to Dynasty to value his future' : '')
+      + (dynasty ? `, age ${p.Age || '?'} adjustment ${pts(p._ageAdj, k)}` : '');
+  };
   const ROLE_STATS = { SP: ['K', 'ERA', 'WHIP', 'QS'], RP: ['K', 'ERA', 'WHIP', 'SV+H'] };
   const statPairs = p => {
     const c = p._type === 'pitcher' ? ROLE_STATS[p._role] : activeCats(league, false).slice(0, 4);
@@ -154,7 +181,7 @@ export default function Board({ view, players, league, draft, points, source }) 
             <h1 tabIndex={-1}>{TITLES[view === 'board' && draft.dynasty ? 'dynasty' : view]}</h1>
             <p className="subline">
               {view === 'board' && best ? (
-                <>Best available: <strong>{best.Name}</strong> ({roleOf(best)}, {best.Team}{dynasty && best.Age ? `, age ${best.Age}` : ''}) <span className="num">{signed(best._overall)}</span>
+                <>Best available: <strong>{best.Name}</strong> ({roleOf(best)}, {best.Team}{dynasty && best.Age ? `, age ${best.Age}` : ''}) <span className="num">{best._points}</span>
                   {' '}· {tierLeft === 1 ? 'the last player in his tier' : `${tierLeft} players left in this tier`}</>
               ) : view === 'team' ? (
                 rows.length ? `${rows.length} ${rows.length === 1 ? 'player' : 'players'} drafted. Open spots and who's best for them are on the Board, under Your diamond.` : 'Players you mark as Mine show up here.'
@@ -188,7 +215,11 @@ export default function Board({ view, players, league, draft, points, source }) 
             <div className="tabs" role="group" aria-label="Position">
               {TABS.map(t => (
                 <button key={t} type="button" aria-pressed={tab === t} className="tab"
-                  onClick={() => { setTab(t); setSort({ col: null, dir: 'desc' }); }}>
+                  onClick={() => {
+                    setTab(t);
+                    // Redraft scores prospects on 2027 playing time, so their tab opens by FV instead.
+                    setSort(t === 'Prospects' && !draft.dynasty ? { col: '_fv', dir: 'desc' } : { col: null, dir: 'desc' });
+                  }}>
                   {t}
                 </button>
               ))}
@@ -227,12 +258,15 @@ export default function Board({ view, players, league, draft, points, source }) 
               <select value={sort.col || ''} onChange={e => {
                 const col = e.target.value;
                 if (!col) return resetSort();
-                const cat = Object.keys(CAT_META).find(c => CAT_META[c].col === col) || 'Projected points';
+                const cat = { _fv: 'FV', _eta: 'ETA', Age: 'age' }[col] || Object.keys(CAT_META).find(c => CAT_META[c].col === col) || 'Projected points';
                 setSort({ col, dir: ASC_FIRST.includes(cat) ? 'asc' : 'desc' });
               }}>
                 <option value="">Sort: score</option>
                 {cats.map(c => <option key={c} value={CAT_META[c].col}>Sort: {c}</option>)}
                 {points && <option value="_pts">Sort: projected points</option>}
+                {prospectView && <option value="_fv">Sort: FV</option>}
+                {prospectView && <option value="_eta">Sort: ETA</option>}
+                {(prospectView || draft.dynasty) && <option value="Age">Sort: age</option>}
               </select>
             </label>
             <p id={hintId} className={`search-hint${oneMatch ? ' ready' : ''}`}>
@@ -262,10 +296,21 @@ export default function Board({ view, players, league, draft, points, source }) 
                 <th scope="col" className="c-name">Player</th>
                 <th scope="col" className="c-team">Team</th>
                 <th scope="col" className="c-pos"><span className="pos-team">Team · </span>Pos</th>
-                {dynasty && (
+                {showAge && (
                   <th scope="col" className="num c-age" aria-sort={ariaSort('Age')}>
                     <button type="button" onClick={() => sortBy('Age', 'age')}>Age</button>
                   </th>
+                )}
+                {prospectView && (
+                  <>
+                    <th scope="col" className="num" aria-sort={ariaSort('_fv')}>
+                      <button type="button" onClick={() => sortBy('_fv', 'FV')} title="FanGraphs Future Value grade">FV</button>
+                    </th>
+                    <th scope="col" className="num" aria-sort={ariaSort('_eta')}>
+                      <button type="button" onClick={() => sortBy('_eta', 'ETA')} title="Expected MLB arrival">ETA</button>
+                    </th>
+                    <th scope="col">Level</th>
+                  </>
                 )}
                 {cats.map(c => (
                   <th key={c} scope="col" className="num" aria-sort={ariaSort(CAT_META[c].col)}>
@@ -278,7 +323,7 @@ export default function Board({ view, players, league, draft, points, source }) 
                   </th>
                 )}
                 <th scope="col" className="num c-score" aria-sort={scoreSort}>
-                  <button type="button" onClick={resetSort} title={dynasty ? 'This season plus an age adjustment' : undefined}>{dynasty ? 'Dynasty' : 'Score'}</button>
+                  <button type="button" onClick={resetSort} title="0 to 1,000: 1,000 is the best player on the board. Hover a score for what it's made of.">{dynasty ? 'Dynasty' : 'Score'}</button>
                 </th>
               </tr>
             </thead>
@@ -292,7 +337,7 @@ export default function Board({ view, players, league, draft, points, source }) 
                     {tier && (
                       <tr className="tier-row">
                         <th scope="rowgroup" colSpan={colCount}>
-                          Tier {tier.tier} <span className="num" title="How far the score falls from the player above">· score drops {tier.drop.toFixed(2)}</span>
+                          Tier {tier.tier} <span className="num" title="How far the score falls from the player above">· drops {Math.round(tier.drop * (shown[i]?._perZ || 0))} points</span>
                         </th>
                       </tr>
                     )}
@@ -332,14 +377,24 @@ export default function Board({ view, players, league, draft, points, source }) 
                         ) : <span className="player">{p.Name}</span>}
                         {status === 'mine' && <span className="pill pill-mine">{kept[p._key] && !draft.picked[p._key] ? 'Kept' : 'Mine'}</span>}
                         {status === 'other' && <span className="pill">{kept[p._key] && !draft.picked[p._key] ? 'Rostered' : 'Taken'}</span>}
+                        {p._isProspect && !status && !prospectView && <span className="pill pill-prospect" title={`Prospect: ${prospectLine(p)}`}>FV {p._prospect.fvText}</span>}
                         <span className="sub">
                           <span>{p.Team} · {roleOf(p)}{dynasty && p.Age ? ` · age ${p.Age}` : ''}</span>
-                          {statPairs(p).map(x => <span key={x}> · {x}</span>)}
+                          {p._isProspect
+                            ? <>{" "}<span>· {prospectLine(p)}</span></>
+                            : statPairs(p).map(x => <Fragment key={x}>{" "}<span>· {x}</span></Fragment>)}
                         </span>
                       </td>
                       <td className="c-team muted">{p.Team}</td>
                       <td className="c-pos muted"><span className="pos-team">{p.Team} · </span>{roleOf(p)}</td>
-                      {dynasty && <td className="num c-age">{p.Age || '—'}</td>}
+                      {showAge && <td className="num c-age">{p.Age || '—'}</td>}
+                      {prospectView && (
+                        <>
+                          <td className="num">{p._prospect?.fvText ?? '—'}</td>
+                          <td className="num">{p._prospect?.eta ?? '—'}</td>
+                          <td className="muted">{p._prospect?.level || '—'}</td>
+                        </>
+                      )}
                       {mixed && isPitcher !== pitchView ? (
                         <td colSpan={cats.length} className="num other-line" title={keyStats(p)}>{keyStats(p)}</td>
                       ) : cats.map(c => {
@@ -350,10 +405,10 @@ export default function Board({ view, players, league, draft, points, source }) 
                       {points && <td className="num">{p._pts == null ? '—' : p._pts.toFixed(1)}</td>}
                       <td className="num c-score">
                         <span className="score-bar" aria-hidden="true">
-                          <span style={{ inlineSize: `${Math.max(0, Math.min(100, (p._overall / 3) * 100))}%` }} />
+                          <span style={{ inlineSize: `${p._points / 10}%` }} />
                         </span>
-                        <span className="score" title={scoreTitle(p)}>{signed(p._overall)}</span>
-                        {dynasty && <span className="sr-only">, {scoreTitle(p)}</span>}
+                        <span className="score" title={scoreTitle(p)}>{p._points}</span>
+                        <span className="sr-only">, {scoreTitle(p)}</span>
                       </td>
                     </tr>
                   </Fragment>

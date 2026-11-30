@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DEFAULT_LEAGUE, DEFAULT_WEIGHTS, scoreAll, isPointsFormat, projPoints } from './lib/scoring.js';
+import { DEFAULT_LEAGUE, isPointsFormat, projPoints } from './lib/scoring.js';
+import { DEFAULT_VALUE, PROSPECT_DEFAULTS, scoreBoard } from './lib/value.js';
 import { usePersistent, useHashRoute } from './lib/usePersistent.js';
 import Rail from './components/Rail.jsx';
 import Board from './components/Board.jsx';
@@ -16,27 +17,39 @@ const reviveLeague = saved => ({
   pitchPts: { ...DEFAULT_LEAGUE.pitchPts, ...(saved.pitchPts || {}) },
   roster: { ...DEFAULT_LEAGUE.roster, ...(saved.roster || {}) },
 });
-const reviveWeights = saved => ({
-  hit: { ...DEFAULT_WEIGHTS.hit, ...(saved.hit || {}) },
-  sp: { ...DEFAULT_WEIGHTS.sp, ...(saved.sp || {}) },
-  rp: { ...DEFAULT_WEIGHTS.rp, ...(saved.rp || {}) },
-  scale: { ...DEFAULT_WEIGHTS.scale, ...(saved.scale || {}) },
+// The value model: chosen stats with weights per pool, seasons back, SP/RP scale.
+// A saved pool replaces the default whole (removing a stat must stick).
+const reviveValue = saved => ({
+  ...DEFAULT_VALUE, ...saved,
+  seasons: Math.max(0, Math.min(5, saved.seasons ?? DEFAULT_VALUE.seasons)),
+  hit: saved.hit || DEFAULT_VALUE.hit,
+  sp: saved.sp || DEFAULT_VALUE.sp,
+  rp: saved.rp || DEFAULT_VALUE.rp,
+  scale: { ...DEFAULT_VALUE.scale, ...(saved.scale || {}) },
+  prospects: { ...PROSPECT_DEFAULTS, ...(saved.prospects || {}) },
 });
 const toSet = a => new Set(a);
 const fromSet = s => [...s];
 
-// The season's projections live in public/players-<SEASON>.json (written by
-// scripts/build-data.mjs) and are preloaded from index.html.
+// The season's projections live in public/players-<SEASON>.json (scripts/build-data.mjs)
+// and past seasons in public/history-<SEASON>.json (scripts/build-history.mjs). Both
+// are preloaded from index.html. Without history the board still works, on
+// projections only, and Settings says so.
 export const SEASON = 2027;
 const DATA_URL = `/players-${SEASON}.json`;
+const HISTORY_URL = `/history-${SEASON}.json`;
+const getJson = url => fetch(url).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
 
 function useSeasonData() {
-  const [state, setState] = useState({ data: null, error: null, attempt: 0 });
+  const [state, setState] = useState({ data: null, history: null, historyError: null, error: null, attempt: 0 });
   useEffect(() => {
     let live = true;
-    fetch(DATA_URL)
-      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-      .then(data => { if (live) setState(s => ({ ...s, data, error: null })); })
+    Promise.all([getJson(DATA_URL), getJson(HISTORY_URL).catch(e => ({ __error: e }))])
+      .then(([data, history]) => {
+        if (!live) return;
+        const failed = history && history.__error;
+        setState(s => ({ ...s, data, history: failed ? null : history, historyError: failed ? history.__error : null, error: null }));
+      })
       .catch(error => { if (live) setState(s => ({ ...s, error })); });
     return () => { live = false; };
   }, [state.attempt]);
@@ -49,7 +62,7 @@ export default function App() {
   const view = ['team', 'sleepers', 'settings'].includes(route) ? route : 'board';
 
   const [league, setLeague] = usePersistent('diamondRanks_league', DEFAULT_LEAGUE, { revive: reviveLeague });
-  const [weights, setWeights] = usePersistent('diamondRanks_weights', DEFAULT_WEIGHTS, { revive: reviveWeights });
+  const [value, setValue] = usePersistent('diamondRanks_value_v2', DEFAULT_VALUE, { revive: reviveValue });
   // Draft state is per season and per draft type, so a dynasty startup never
   // mixes with a redraft. drafted: key → 'mine' | 'other' (picks made here);
   // picks: keys in the order marked; rostered: keepers already on a team
@@ -72,8 +85,8 @@ export default function App() {
   const season = useSeasonData();
   const horizon = league.horizon ?? 0.5;
   const scored = useMemo(
-    () => (season.data ? scoreAll(weights, season.data, dynasty ? { horizon } : null) : []),
-    [weights, season.data, dynasty, horizon]);
+    () => (season.data ? scoreBoard(season.data, season.history, value, dynasty ? { horizon } : null, league.twoWay) : []),
+    [value, season.data, season.history, dynasty, horizon, league.twoWay]);
   const points = isPointsFormat(league.format);
   const players = useMemo(
     () => scored.map(p => ({ ...p, _pts: points ? projPoints(p, league) : null })),
@@ -132,7 +145,7 @@ export default function App() {
       <Rail view={view} myCount={myCount} sleeperCount={sleepers.size} />
       <main id="main" ref={mainRef} className="main">
         {view === 'settings' ? (
-          <Settings league={league} setLeague={setLeague} weights={weights} setWeights={setWeights}
+          <Settings league={league} setLeague={setLeague} value={value} setValue={setValue} historyInfo={season.history ? { seasons: season.history.seasons, pulled: season.history.pulled } : null} historyError={season.historyError}
             players={players} rostered={rostered} setRostered={setRostered}
             draftCount={pickOrder.length} sleeperCount={sleepers.size}
             clearDraft={() => { setDrafted({}); setPicks([]); }}

@@ -1,5 +1,4 @@
 import { useMemo } from 'react';
-import { signed } from '../lib/scoring.js';
 import { bestForOpenSlots, draftPosition, fillRoster, myNextPick } from '../lib/draft.js';
 
 const lastName = name => {
@@ -104,7 +103,7 @@ export default function DraftPanel({ players, available, league, draft }) {
                 {player ? (
                   <>
                     <span className="need-name" title={player.Name}>{player.Name}</span>
-                    <span className="num need-score">{signed(player._overall)}</span>
+                    <span className="num need-score">{player._points}</span>
                     <button type="button" className="row-btn mine" onClick={() => mark(player._key, 'mine')}
                       aria-label={`Mine: draft ${player.Name} to my team`}>Mine</button>
                   </>

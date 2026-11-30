@@ -1,5 +1,7 @@
 import { useId } from 'react';
-import { DEFAULT_LEAGUE, DEFAULT_WEIGHTS, isPointsFormat } from '../lib/scoring.js';
+import { DEFAULT_LEAGUE, isPointsFormat } from '../lib/scoring.js';
+import ValueModel from './ValueModel.jsx';
+import { PROSPECT_DEFAULTS } from '../lib/value.js';
 import { SLOT_ORDER } from '../lib/draft.js';
 import Keepers from './Keepers.jsx';
 
@@ -33,8 +35,6 @@ function Slider({ label, value, onChange, min = 0, max = 1, step = 0.01, isDefau
   );
 }
 
-const pct = v => `${Math.round(v * 100)}%`;
-const times = v => `${v.toFixed(2)}×`;
 
 function CatGrid({ group, ptsGroup, league, setLeague, points }) {
   const cats = Object.keys(league[group]);
@@ -62,14 +62,14 @@ function CatGrid({ group, ptsGroup, league, setLeague, points }) {
   );
 }
 
-export default function Settings({ league, setLeague, weights, setWeights, draftCount, sleeperCount, clearDraft, clearSleepers, players, rostered, setRostered }) {
+export default function Settings({ league, setLeague, value, setValue, historyInfo, historyError, draftCount, sleeperCount, clearDraft, clearSleepers, players, rostered, setRostered }) {
   const dynasty = league.draftType === 'dynasty';
   const horizon = league.horizon ?? 0.5;
+  const fvWeight = value.prospects?.fvWeight ?? PROSPECT_DEFAULTS.fvWeight;
+  const etaDiscount = value.prospects?.etaDiscount ?? PROSPECT_DEFAULTS.etaDiscount;
   const horizonText = v => (v <= 0.15 ? 'Win now' : v >= 0.85 ? 'Long term' : v < 0.4 ? 'Lean now' : v > 0.6 ? 'Lean long term' : 'Balanced');
   const points = isPointsFormat(league.format);
-  const setW = (g, k, v) => setWeights(w => ({ ...w, [g]: { ...w[g], [k]: v } }));
   const on = g => Object.entries(league[g]).filter(([, v]) => v).map(([k]) => k);
-  const sum = g => Object.values(weights[g]).reduce((a, b) => a + b, 0);
 
   return (
     <div className="settings">
@@ -102,6 +102,16 @@ export default function Settings({ league, setLeague, weights, setWeights, draft
               At Balanced, a 22-year-old gains about +0.5 and a 34-year-old loses about −0.7 against this season's score.
               Long term doubles that; Win now turns it off.
             </p>
+            <Slider label="Prospect grade (FV) weight" value={fvWeight} min={0} max={0.8} step={0.05}
+              format={v => `${Math.round(v * 100)}%`} isDefault={fvWeight === PROSPECT_DEFAULTS.fvWeight}
+              onChange={v => setValue(x => ({ ...x, prospects: { ...PROSPECT_DEFAULTS, ...(x.prospects || {}), fvWeight: v } }))} />
+            <Slider label="Discount per year until ETA" value={etaDiscount} min={0} max={0.5} step={0.05}
+              format={v => v.toFixed(2)} isDefault={etaDiscount === PROSPECT_DEFAULTS.etaDiscount}
+              onChange={v => setValue(x => ({ ...x, prospects: { ...PROSPECT_DEFAULTS, ...(x.prospects || {}), etaDiscount: v } }))} />
+            <p className="muted small-note">
+              Prospects are scored as full-timers (Steamer's rates over a full season), blended with FanGraphs' Future Value grade at this weight,
+              then discounted for each season until their ETA. At Balanced, a 2029 ETA costs {(etaDiscount * 2).toFixed(2)}.
+            </p>
           </>
         )}
       </Section>
@@ -133,6 +143,26 @@ export default function Settings({ league, setLeague, weights, setWeights, draft
             ))}
           </div>
         </fieldset>
+      </Section>
+
+      <Section title="Two-way players" aside={<p>Shohei Ohtani and two-way prospects. Some leagues list them twice (Yahoo); others as one player who earns both (ESPN). Match your league.</p>}>
+        <fieldset>
+          <legend>Count them as</legend>
+          <div className="choice-row">
+            {[['separate', 'Two players (a hitter and a pitcher)'], ['combined', 'One player (both count)']].map(([v, label]) => (
+              <label key={v} className="choice">
+                <input type="radio" name="twoWay" checked={(league.twoWay || 'separate') === v}
+                  onChange={() => setLeague(l => ({ ...l, twoWay: v }))} />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <p className="muted small-note">
+          {(league.twoWay || 'separate') === 'combined'
+            ? "One row: his hitting value plus his pitching value. A pitching line that would hurt counts as zero, since you'd just not pitch him. Drafting him fills one roster spot."
+            : 'Two rows, each ranked on its own: drafting the hitter leaves the pitcher on the board, the way Yahoo lists him.'}
+        </p>
       </Section>
 
       <Section title="Your draft slot" aside={<p>Where you pick in round 1. With a snake draft the order reverses every round.</p>}>
@@ -177,43 +207,21 @@ export default function Settings({ league, setLeague, weights, setWeights, draft
         <CatGrid group="pitchCats" ptsGroup="pitchPts" league={league} setLeague={setLeague} points={points} />
       </Section>
 
-      <Section title="Scoring weights" aside={
+      <Section title="Player value" aside={
         <>
-          <p>How much each stat counts toward a player's score. Changed values show in green.</p>
-          <p className="num">Hitters {pct(sum('hit'))} · SP {pct(sum('sp'))} · RP {pct(sum('rp'))}</p>
+          <p>Choose the stats that make a player valuable, and how much each counts. Mix 2027 projections with each player's track record from past seasons.</p>
+          <p>Research on what predicts next season points to the defaults: xwOBA and barrel rate for hitters (contact quality holds up year to year), K−BB% and xERA for pitchers (strikeouts minus walks is the most stable pitching skill), plus barrels avoided. Speed (projected steals, past steal rate, sprint speed) is about a fifth of hitter value, the way steals are one of five categories in most leagues.</p>
         </>}>
-        <div className="weights">
-          <div>
-            <h3>Hitters</h3>
-            {[['wOBA', 'wOBA'], ['HR', 'HR'], ['R', 'R'], ['RBI', 'RBI'], ['SB', 'SB'], ['OBP', 'OBP']].map(([k, l]) => (
-              <Slider key={k} label={l} value={weights.hit[k]} format={pct} isDefault={weights.hit[k] === DEFAULT_WEIGHTS.hit[k]} onChange={v => setW('hit', k, v)} />
-            ))}
-          </div>
-          <div>
-            <h3>Starting pitchers</h3>
-            {[['SO', 'K'], ['ERA', 'ERA'], ['WHIP', 'WHIP'], ['QS', 'QS'], ['FIP', 'FIP']].map(([k, l]) => (
-              <Slider key={k} label={l} value={weights.sp[k]} format={pct} isDefault={weights.sp[k] === DEFAULT_WEIGHTS.sp[k]} onChange={v => setW('sp', k, v)} />
-            ))}
-            <Slider label="SP scale in Overall" value={weights.scale.sp} min={0.5} max={1.5} step={0.05} format={times}
-              isDefault={weights.scale.sp === DEFAULT_WEIGHTS.scale.sp} onChange={v => setW('scale', 'sp', v)} />
-          </div>
-          <div>
-            <h3>Relief pitchers</h3>
-            {[['SO', 'K'], ['ERA', 'ERA'], ['WHIP', 'WHIP'], ['svH', 'SV+H']].map(([k, l]) => (
-              <Slider key={k} label={l} value={weights.rp[k]} format={pct} isDefault={weights.rp[k] === DEFAULT_WEIGHTS.rp[k]} onChange={v => setW('rp', k, v)} />
-            ))}
-            <Slider label="RP scale in Overall" value={weights.scale.rp} min={0.2} max={1} step={0.05} format={times}
-              isDefault={weights.scale.rp === DEFAULT_WEIGHTS.scale.rp} onChange={v => setW('scale', 'rp', v)} />
-          </div>
-        </div>
-        <button type="button" className="btn" onClick={() => setWeights(DEFAULT_WEIGHTS)}>Reset weights</button>
+        <ValueModel value={value} setValue={setValue} historyInfo={historyInfo} historyError={historyError} />
       </Section>
 
       <Section title="How scores work">
         <div className="prose">
-          <p>Each player's score is a weighted sum of z-scores: how many standard deviations his projection sits above or below the average player in his pool. Hitters, starting pitchers (5+ projected starts) and relievers are three separate pools.</p>
-          <p>For the Overall rank, pitcher scores are multiplied by the SP and RP scales above (relievers 0.55× by default, since they help fewer categories). Scores come from the Steamer projections only; there is no expert-ranking blend.</p>
-          <p>Steamer doesn't project xwOBA, so wOBA stands in for it. A tier break on the board marks a score drop at least three times the usual gap between players at that depth, so tiers stay meaningful deep into the draft.</p>
+          <p>Scores run from 0 to 1,000: 1,000 is the best player on the board, and the rest fall on a straight line below him (the bottom 2% sit at 0). Hover any score on the board to see what it's made of; the parts add up to the score. Behind the scale, each player's value is a weighted average of z-scores: how many standard deviations each chosen stat sits above or below the average player in his pool. Hitters, starting pitchers (5+ projected starts) and relievers are three separate pools. Stats where lower is better (K% for hitters, ERA, xERA, walks for pitchers) count in reverse.</p>
+          <p>Track record comes from Baseball Savant's Statcast leaderboards. For each stat, the chosen seasons are weighted 5, 4, 3, 2, 1 from the latest back (the Marcel method) and by playing time, then pulled toward league average by a sample size that depends on how fast the stat becomes reliable: K% after about 60 plate appearances, walks after about 120, xERA for pitchers after about 400 batters. A player with no MLB seasons in the window counts as pool-average on track-record stats.</p>
+          <p>For the Overall rank, pitcher scores are multiplied by the SP and RP scales (relievers 0.55× by default, since they help fewer categories). Steamer already uses past seasons, so projection and track record overlap; the default leans on projections and adds the skills that carry forward best.</p>
+          <p>Prospects: every FV 40+ prospect on FanGraphs' The Board who has a Steamer projection is on the board (the Prospects tab lists them). In redraft they're scored on their real 2027 projection, so most rank low. In a dynasty startup they're scored as full-timers (600 PA, or 170 / 65 innings), blended with their Future Value grade (FV 50 counts as an average regular, each 10 FV about one standard deviation), minus a discount per season until their ETA. Prospects with no Steamer line (mostly teenagers) appear in dynasty only, valued on FV, their minor-league record and age. Their track record adds minor-league seasons, translated to MLB level (strikeouts up, walks, power and steals down, a bonus for being young for the level) and counted at half the weight of an MLB season.</p>
+          <p>Steamer doesn't project xwOBA, so the projected side uses wOBA. A tier break on the board marks a score drop at least three times the usual gap between players at that depth, so tiers stay meaningful deep into the draft.</p>
           <p>Dynasty score: the same score plus an age adjustment, using age on June 30 (baseball's convention, from MLB's player records). Below 26.5 a player gains 0.12 per year; from 26.5 to 29.5 nothing changes; above 29.5 he loses 0.15 per year, capped at +1.0 and −1.2. The Horizon slider scales all of it: Balanced applies it as written, Long term doubles it, Win now turns it off. It's a simple curve, not a prospect model: players without a 2027 projection aren't on the board.</p>
         </div>
       </Section>

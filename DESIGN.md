@@ -100,6 +100,44 @@ Active item = a 1px accent bar on the rail's edge. On phones the rail becomes a 
 - The table compacts at ≤ 1400px so the extra column fits down to 1200px.
 - Not in phase 1: prospects with no 2027 projection (that's the rookie-draft phase).
 
+## Player value (Nov 2026)
+
+- Settings → **Player value** replaces the fixed weights. Per pool (Hitters / SP / RP, as underline
+  tabs), two lists: **2027 projection** (Steamer) and **Track record** (Statcast, past seasons).
+  Each stat is a checkbox; checked stats get a 1–40 slider and show their share of the pool's total.
+  The mix line reads "56% projection · 44% track record".
+- **Seasons back** 0–5 (default 3) as an accent-line choice row; 0 greys out track-record stats.
+- **Presets**: Research-backed (default), Projections only (reproduces the old ranking exactly),
+  Track record only. Any edit shows "Custom".
+- Model in `src/lib/value.js` (catalog, presets, Marcel weights 1/.8/.6/.4/.2, regression constants);
+  data in `public/history-<year>.json` from `scripts/build-history.mjs` (Baseball Savant custom
+  leaderboards, no login). Saved under `diamondRanks_value_v2`; the old weights key is ignored.
+- Speed is ~22% of hitter value in the default (projected SB, past SB per 600 PA, sprint speed); pitchers
+  weight "Barrels avoided" (barrel % allowed) at 9% SP / 7% RP.
+- Score tooltip on the board: "Projection +1.37, track record +1.41 (3 seasons, 1,668 PA)".
+
+## Prospects (Nov 2026)
+
+- **Prospects** tab (last position tab): Age, FV, ETA, Level columns instead of 2027 stats; redraft
+  opens it sorted by FV, dynasty by the dynasty score. Elsewhere a prospect row carries an outlined
+  "FV 60" pill (an outline, so it never reads as a draft status).
+- Score tooltip for a dynasty prospect: "Prospect, scored as a full-timer: projection, track record
+  (… PA in the minors), FV +0.60, ETA −0.40, age +0.78" — the parts add up to the score.
+- Settings → Draft type (dynasty): **Prospect grade (FV) weight** (default 40%) and **Discount per
+  year until ETA** (default 0.20).
+- z-scores use established players only as the yardstick, so the added prospects don't move anyone
+  else's score: with Projections only, all 1,128 established players keep their old order and scores.
+
+## Scores, all prospects, two-way (Nov 30)
+
+- **0–1,000 score** everywhere a score shows (board, best-available line, panel, tier drops "drops 50
+  points"). 1,000 = best on the board; floor = 2nd percentile; linear. The bar is points ÷ 10.
+  Tooltip: "905: average player 427, projection +295, track record +278 …"; parts add up (±2).
+- **All prospects** (FV 35+): 161 with no Steamer line are dynasty-only rows (`_noProjection`).
+- **Two-way players** (Settings, league section): separate rows or one combined row (hitter + max(0,
+  pitcher)), Pos "DH/OF/SP", tooltip says what pitching adds. Stored as `league.twoWay`.
+- Recency is shown per season in Player value: "2026 ×1.0, 2025 ×0.8, 2024 ×0.6" (latest in accent).
+
 ## Settings
 
 Two-column sections (label + description left, panel right): league format and size, roster slots,

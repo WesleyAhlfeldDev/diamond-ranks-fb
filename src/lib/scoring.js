@@ -136,7 +136,7 @@ export const CAT_META = {
   'K%': { col: 'K%', dec: 1 }, 'BB%': { col: 'BB%', dec: 1 }, FIP: { col: 'FIP', dec: 2 },
 };
 // Lower is better: sort these ascending first.
-export const ASC_FIRST = ['ERA', 'WHIP', 'FIP', 'BB/9', 'HR/9', 'BB%', 'age'];
+export const ASC_FIRST = ['ERA', 'WHIP', 'FIP', 'BB/9', 'HR/9', 'BB%', 'age', 'ETA'];
 
 export const DEFAULT_WEIGHTS = {
   hit: { wOBA: 0.30, HR: 0.20, R: 0.15, RBI: 0.15, SB: 0.10, OBP: 0.10 },
@@ -152,6 +152,7 @@ export const DEFAULT_LEAGUE = {
   snake: true,
   draftType: 'redraft', // 'redraft' | 'dynasty'
   horizon: 0.5,         // dynasty: 0 = win now, 1 = long term
+  twoWay: 'separate',   // two-way players: 'separate' (hitter + pitcher rows) | 'combined' (one player)
   hitCats: {
     R: true, HR: true, RBI: true, SB: true, OBP: true, wOBA: true,
     AVG: false, H: false, AB: false, '2B': false, '3B': false, BB: false, SO: false, HBP: false, CS: false,

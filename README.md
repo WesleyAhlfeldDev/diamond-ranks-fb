@@ -87,6 +87,17 @@ Two export tools for importing your rankings into Yahoo Fantasy:
 - **📋 COPY FOR YAHOO** — copies all player names in OVR rank order to clipboard (one per line) for Yahoo's Custom Player Rankings tool. Flashes ✓ COPIED! on success.
 - **⬇ YAHOO CSV** — downloads `diamond-ranks-yahoo.csv` with Rank, Name, Team, Position, and Role columns.
 
+### 🌱 Prospects
+Every FV 40+ prospect on FanGraphs' **The Board** who has a Steamer projection (about 750) is on the board, with a **Prospects** tab (FV, ETA, level, age) and an FV tag elsewhere.
+
+- **Redraft:** scored on his real 2027 projection, small playing time and all, so most prospects rank low; the Prospects tab sorts by FV.
+- **Every prospect** on The Board (1,325 of 1,328, FV 35+ included). The 161 with no Steamer line (mostly teenagers) are **dynasty only**, valued on FV, minor-league record and age.
+- **Dynasty:** scored as a full-timer (Steamer's rates over 600 PA, or 170 / 65 IP), blended with his **Future Value** grade (default 40%, FV 50 = an average regular), minus a discount per season until his **ETA** (default 0.20 at Balanced), plus the age curve.
+- **Track record** includes minor-league seasons from MLB's Stats API (A, A+, AA, AAA), translated to MLB level and adjusted for age-for-level, at half the weight of an MLB season.
+
+### ⚾ Two-Way Players
+Settings → **Two-way players**: **Two players** (a hitter row and a pitcher row, like Yahoo) or **One player** (hitting value plus pitching value on one row, like ESPN; a pitching line that would hurt counts as zero).
+
 ### 🧬 Dynasty Mode
 Settings → Draft type → **Dynasty startup** turns the board into a dynasty board:
 
@@ -108,28 +119,27 @@ Settings → Draft type → **Dynasty startup** turns the board into a dynasty b
 
 ## How Scoring Works
 
-### Hitters
-Each hitter is assigned a **blend score** using weighted z-scores across active stat categories.
+**Scores run from 0 to 1,000.** 1,000 is the best player on the board and everyone else falls on a straight line below (the bottom 2% at 0). Hover a score for its parts: average player, projection, track record (and in dynasty FV, ETA and age); they add up to the score.
 
-1. For each stat, compute z-scores across the full hitter pool
-2. Multiply each z-score by the configured weight for that stat
-3. Sum the weighted z-scores into a single score
+A player's score is the **weighted average of z-scores** for the stats you choose in **Settings → Player value**: how far each stat sits above or below the average player in his pool. Hitters, starting pitchers and relievers are separate pools; stats where lower is better (K% for hitters, ERA, xERA, BB% for pitchers) count in reverse.
 
-### Pitchers
-SP and RP are scored in **separate pools** to prevent rate stat inflation. After scoring:
+### Two kinds of stats
+- **2027 projection** (FanGraphs Steamer): wOBA, HR, R, RBI, SB, OBP, AVG, ISO, PA · K, ERA, WHIP, QS, FIP, SV+H, W, IP.
+- **Track record** (Baseball Savant / Statcast, past MLB seasons): xwOBA, barrel %, hard-hit %, K %, BB %, chase %, whiff %, ISO, past steal rate (SB per 600 PA), sprint speed · K−BB %, K %, BB %, whiff %, chase %, xERA, barrels avoided (barrel % allowed), hard-hit % allowed, ground-ball %.
 
-- SP scores are multiplied by the SP scale (default **1.0×**)
-- RP scores are multiplied by the RP scale (default **0.55×**) to account for fewer scoring categories
+### Seasons back (0–5, default 3)
+Track-record stats use the last N seasons, Marcel-style: the latest season weighted most (5, 4, 3, 2, 1), each season by playing time, and each stat regressed toward league average by a sample sized to how fast it becomes reliable (K% ~60 PA, BB% ~120 PA, xERA ~400 batters faced). A player with no MLB seasons in the window counts as pool-average on those stats. 0 turns track record off.
 
-Both pools merge with hitters into the unified OVR ranking.
-
-### Default Weights
-
+### Presets
 ```
-Hitters:  wOBA 30% | HR 20% | R 15% | RBI 15% | SB 10% | OBP 10%
-SP:       K 20%    | ERA 20% | WHIP 20% | QS 20% | FIP 20%
-RP:       WHIP 30% | SV+H 30% | K 25% | ERA 15%
+Research-backed (default)  56% projection / 44% track record for hitters; speed 22% of hitter value
+  Hitters: wOBA 18 · SB 12 · HR 10 · R 8 · RBI 8 · xwOBA 13 · Barrel% 10 · SB rate 6 · K% 5 · Sprint 4 · BB% 3 · Chase% 2 · Hard-hit% 1
+  SP:      K 16 · ERA 12 · WHIP 12 · QS 12 · K−BB% 18 · xERA 9 · Barrels avoided 9 · Whiff% 7 · GB% 3 · Chase% 2
+  RP:      SV+H 25 · K 15 · WHIP 14 · ERA 10 · K−BB% 15 · Whiff% 9 · Barrels avoided 7 · xERA 5
+Projections only           the original weights (wOBA 30 · HR 20 · R 15 · RBI 15 · SB 10 · OBP 10, …)
+Track record only          past seasons only
 ```
+Pitcher scores are then multiplied by the SP scale (1.0×) and RP scale (0.55×) for the unified Overall rank. In dynasty mode an age adjustment is added before that scale.
 
 ---
 
@@ -157,8 +167,10 @@ diamond-ranks-fb/
 ├── public/
 │   └── favicon.ico               # Neon-green favicon
 ├── scripts/
-│   └── build-data.mjs            # Rebuilds public/players-<year>.json from FanGraphs CSVs
+│   ├── build-data.mjs            # Rebuilds public/players-<year>.json from FanGraphs CSVs
+│   └── build-history.mjs         # Rebuilds public/history-<year>.json from Baseball Savant
 ├── public/players-2027.json      # Generated player data the app loads (don't edit by hand)
+├── public/history-2027.json      # Generated past-season Statcast stats (don't edit by hand)
 ├── spreadsheets/2027/            # The FanGraphs Steamer exports the data came from
 ├── src/
 │   ├── App.jsx                   # State: league, weights, draft marks, sleepers; hash routes
@@ -172,7 +184,14 @@ diamond-ranks-fb/
 ```
 
 To refresh projections: put new FanGraphs exports in `spreadsheets/2027/` and run
-`node scripts/build-data.mjs spreadsheets/2027` (add `--check` for a dry run).
+`node scripts/build-data.mjs spreadsheets/2027` (add `--check` for a dry run). Then refresh the
+track record with `node scripts/build-history.mjs 2027` (pulls 2022–2026 from Baseball Savant and the
+minor leagues from MLB's Stats API).
+
+Prospects come from `spreadsheets/2027/prospects.json`, pulled in a browser from FanGraphs (Cloudflare blocks
+scripts): open fangraphs.com/prospects/the-board, read The Board from the page's `__NEXT_DATA__`, and the Steamer
+lines from `/api/projections?type=steamer&stats=bat|pit`. Refresh it before the season and after the MLB Draft, then
+re-run both scripts above.
 
 ---
 
